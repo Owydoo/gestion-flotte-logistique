@@ -1,0 +1,28 @@
+# Système
+.DS_Store
+Thumbs.db
+
+# Éditeurs
+.idea/
+.vscode/
+*.swp
+
+# Environnement et secrets
+.env
+.env.*
+!.env.example
+
+# Dépendances et builds
+node_modules/
+dist/
+build/
+target/
+__pycache__/
+*.pyc
+.venv/
+
+# Logs
+*.log
+
+# Claude Code (réglages locaux)
+.claude/settings.local.json

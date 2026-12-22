@@ -31,7 +31,21 @@ Toute nouvelle décision technique est ajoutée au tableau des décisions de `do
 - Langue : documentation et échanges en français ; code (noms de variables, fonctions) en anglais.
 - Commits : messages courts en français, à l'impératif (ex. « Ajoute le modèle Véhicule »).
 - Travailler sur une branche dédiée pour chaque changement significatif ; `main` reste stable.
-- Ne rien pousser vers un dépôt distant sans demande explicite. Le dépôt distant est `origin`, un dépôt GitHub privé.
+- Ne rien pousser vers un dépôt distant sans demande explicite. Le dépôt distant est `origin`, un dépôt GitHub public : rien de personnel ni de secret dans les fichiers et les commits.
+
+## Environnement en cours
+
+L'environnement local (`just up`) tourne souvent déjà dans le terminal de l'utilisateur : le casser détruit sa session.
+
+- Avant de démarrer, d'arrêter ou de réinitialiser quoi que ce soit (`just up`, `just down`, `process-compose`, `docker compose up/down`, volumes) : vérifier s'il tourne (`pgrep -f "process-compose up"`, ports 8080, 9092, 5432, 4200), puis demander.
+- Pour observer sans rien changer : `process-compose process list`, `process-compose process logs <nom>`, `curl -s localhost:8080/api/tracking/positions`, `docker compose ps`.
+- Pour travailler à côté sans toucher au dossier de l'utilisateur : une branche dans un worktree sous `.claude/worktrees/` (ignoré par Git).
+
+Le hook `.claude/hooks/guard-environment.sh` demande une confirmation pour ces commandes, ainsi que pour les push forcés et les changements du dépôt GitHub. Les commandes de lecture et de test sont autorisées dans `.claude/settings.json` ; les réglages personnels vont dans `.claude/settings.local.json` (non versionné).
+
+## Repères par brique
+
+Chaque brique a un `CLAUDE.md` court (structure, commandes, pièges connus), lu quand on travaille dans son dossier : `backend/`, `simulator/`, `web/`, `contracts/`, `e2e/`.
 
 ## Organisation des docs et tickets
 

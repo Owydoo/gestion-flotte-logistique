@@ -20,6 +20,10 @@ target/
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+.gradle/
+.kotlin/
+.angular/
 
 # Logs
 *.log

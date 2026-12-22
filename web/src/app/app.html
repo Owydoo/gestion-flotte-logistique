@@ -1,0 +1,8 @@
+<header>
+  <h1>Gestion de flotte</h1>
+  <span class="count">{{ trucks.positions().length }} camion(s)</span>
+  @if (trucks.error(); as error) {
+    <span class="error">{{ error }}</span>
+  }
+</header>
+<app-fleet-map [positions]="trucks.positions()" />

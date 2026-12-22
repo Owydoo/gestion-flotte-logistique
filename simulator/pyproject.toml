@@ -1,0 +1,25 @@
+[project]
+name = "simulator"
+version = "0.1.0"
+description = "Simulateur de la flotte : publie les positions des camions dans Kafka."
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "confluent-kafka>=2.16.2",
+]
+
+[project.scripts]
+simulator = "simulator.main:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.26.0",
+    "pytest>=9.2.0",
+]

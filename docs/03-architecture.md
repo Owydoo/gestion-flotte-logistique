@@ -48,7 +48,22 @@ Tous les échanges entre le simulateur et le back-end, et entre les modules du b
 | **Contrats** | AsyncAPI, JSON Schema | Source de vérité des messages Kafka, partagée entre Kotlin et Python. |
 | **Maquette mobile** | HTML et CSS statiques | Écrans du conducteur, non développés dans le prototype. |
 
-Les versions retenues seront les dernières versions stables au moment de l'initialisation du projet.
+Versions retenues à l'initialisation du projet (2026-12-22), les dernières stables à cette date :
+
+| Outil | Version |
+|---|---|
+| Java (toolchain Gradle) | 25 (LTS) |
+| Kotlin | 2.4.21 |
+| Spring Boot | 4.2.1 (Spring Kafka, Spring Data JPA, Flyway gérés par Spring Boot) |
+| Gradle (wrapper) | 9.9.4 |
+| ArchUnit / MockK | 1.5.1 / 1.14.13 |
+| Python | 3.15.3 (installé par `uv`) |
+| confluent-kafka (Python) | 2.16.2 |
+| Angular | 22.3 (TypeScript 6.0, Vitest 5) |
+| MapLibre GL JS | 6.23.1 |
+| Node.js / npm | 24.24 / 11.21 |
+| Kafka (image `apache/kafka`) | 4.4.0 |
+| PostgreSQL (image `postgres`) | 18 |
 
 ## Back-end
 
@@ -76,9 +91,13 @@ Chaque module suit la même structure :
 ├── domain/        # Modèle métier en Kotlin pur : agrégats, règles, événements. Aucune dépendance à Spring, JPA ou Kafka.
 ├── application/   # Cas d'utilisation et ports (interfaces) d'entrée et de sortie.
 └── adapters/
-    ├── in/        # REST, SSE, consommateurs Kafka.
-    └── out/       # Persistance JPA, producteurs Kafka.
+    ├── inbound/   # REST, SSE, consommateurs Kafka.
+    └── outbound/  # Persistance JPA, producteurs Kafka.
 ```
+
+Les dossiers d'adaptateurs s'appellent `inbound` et `outbound` (et non `in` et `out`) parce que `in` est un mot réservé en Kotlin.
+Chaque module est un package de l'application unique, sous `com.fleetlogistics` : par exemple `com.fleetlogistics.tracking` pour le module Suivi.
+La configuration Spring qui assemble un module (beans des cas d'utilisation, topics) est rangée à la racine de son package `adapters`.
 
 Des **tests ArchUnit** vérifient ces règles à chaque build :
 
@@ -89,8 +108,8 @@ Des **tests ArchUnit** vérifient ces règles à chaque build :
 
 ### Persistance
 
-- **PostgreSQL**, avec un schéma par module (`flotte`, `commandes`, `suivi`).
-- **Spring Data JPA** : les entités JPA vivent dans `adapters/out` et sont distinctes du modèle du domaine. L'adaptateur fait la conversion.
+- **PostgreSQL**, avec un schéma par module (`fleet`, `orders`, `tracking`), nommés en anglais comme le code.
+- **Spring Data JPA** : les entités JPA vivent dans `adapters/outbound` et sont distinctes du modèle du domaine. L'adaptateur fait la conversion.
 - **Flyway** pour les migrations, rangées par module.
 - Seule la **dernière position** de chaque camion est stockée. L'historique reste dans Kafka, le temps de sa durée de conservation.
 
@@ -128,18 +147,19 @@ La **clé Kafka** est l'identifiant de l'entité concernée (camion ou commande)
 
 | Topic | Messages | Particularité |
 |---|---|---|
-| `horloge` | `HorlogeRéglée` | Compacté : seul le dernier réglage compte. |
-| `flotte.camions` | `CamionEnregistré` | Compacté : la liste des camions reste lisible au démarrage. |
-| `commandes.evenements` | `CommandeCréée`, `CommandeAffectée`, `ChargementSignalé`, `LivraisonSignalée` | Clé : identifiant de la commande. |
-| `suivi.positions` | `PositionSignalée` | Le topic le plus chargé. Clé : identifiant du camion. |
+| `clock` | `HorlogeRéglée` | Compacté : seul le dernier réglage compte. |
+| `fleet.trucks` | `CamionEnregistré` | Compacté : la liste des camions reste lisible au démarrage. |
+| `orders.events` | `CommandeCréée`, `CommandeAffectée`, `ChargementSignalé`, `LivraisonSignalée` | Clé : identifiant de la commande. |
+| `tracking.positions` | `PositionSignalée` (`TruckPositionReported` dans le code) | Le topic le plus chargé. Clé : identifiant du camion. Défini dans `contracts/`. |
 
+Les noms des topics, des événements et du code sont en anglais ; les noms français de l'Event Storming restent ceux de la documentation.
 Les noms définitifs seront fixés dans `contracts/`.
 
 ## Horloge simulée
 
 - Le **simulateur détient l'horloge**. On la règle par sa configuration ou par une commande en ligne.
 - Il ne diffuse pas l'heure en continu, mais un **point de référence** : `HorlogeRéglée` contient l'heure simulée de référence, l'instant réel correspondant et la vitesse (0 = pause).
-- Ce message est publié dans le topic compacté `horloge`. Chaque composant le lit au démarrage, puis calcule lui-même l'heure simulée courante :
+- Ce message est publié dans le topic compacté `clock`. Chaque composant le lit au démarrage, puis calcule lui-même l'heure simulée courante :
   `heure simulée = heure de référence + (maintenant réel − instant réel de référence) × vitesse`.
 - Chaque message porte aussi son heure simulée dans l'enveloppe.
 - L'application web affiche l'heure simulée et la vitesse, sans pouvoir les modifier.

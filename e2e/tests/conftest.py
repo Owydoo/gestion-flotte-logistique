@@ -36,6 +36,39 @@ ENVIRONMENT_CHECK_TIMEOUT_SECONDS = 5.0
 Position = dict  # An item of the REST API and of the SSE stream: truckId, latitude, longitude, reportedAt.
 
 
+# --- Narration --------------------------------------------------------------
+#
+# Each test tells in a few plain lines what it does, with the time elapsed since its start. The lines are printed
+# under the result of the test, so that `just e2e` reads like a short report rather than a row of dots.
+
+_NARRATION = pytest.StashKey[list[str]]()
+
+
+@pytest.fixture
+def narrate(request: pytest.FixtureRequest) -> Callable[[str], None]:
+    """Records one step of the test, in plain words."""
+    start = time.monotonic()
+    steps: list[str] = []
+    request.node.stash[_NARRATION] = steps
+    return lambda step: steps.append(f"{time.monotonic() - start:4.1f} s  {step}")
+
+
+def pytest_report_teststatus(report: pytest.TestReport, config: pytest.Config):
+    """Prints the steps of a test once it has run (after its PASSED / FAILED line)."""
+    if report.when == "teardown":
+        terminal = config.pluginmanager.get_plugin("terminalreporter")
+        for step in getattr(report, "narration", []):
+            terminal.write_line(f"      {step}")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
+    report = yield
+    if report.when == "teardown":
+        report.narration = item.stash.get(_NARRATION, [])
+    return report
+
+
 # --- Environment ------------------------------------------------------------
 
 

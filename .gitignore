@@ -30,3 +30,6 @@ __pycache__/
 
 # Claude Code (réglages locaux)
 .claude/settings.local.json
+
+# Worktrees des sous-agents Claude Code
+.claude/worktrees/

@@ -31,8 +31,8 @@ Un camion simulé (`truck-001`) fait l'aller-retour entre Lyon et Grenoble et pu
 
 ## Tickets
 
-- `issues/0001-camion-fixe-sur-la-carte.md` — Un camion fixe apparaît sur la carte — commit `3f6d5cb`
-- `issues/0002-camion-bouge-en-temps-reel.md` — Le camion bouge en temps réel — commit `4c15eaa`
-- `issues/0003-modeles-generes-depuis-les-contrats.md` — Les modèles sont générés depuis les contrats — commit `8a9ea3c`
-- `issues/0004-poste-de-pilotage.md` — Le poste de pilotage lance tout au clavier — commit `d93cacb`
-- `issues/0005-premier-test-de-bout-en-bout.md` — Premier test de bout en bout du back-end — commit `4ae78cb`
+- `issues/0001-camion-fixe-sur-la-carte.md` — Un camion fixe apparaît sur la carte — commit `d92f4b3`
+- `issues/0002-camion-bouge-en-temps-reel.md` — Le camion bouge en temps réel — commit `7075eda`
+- `issues/0003-modeles-generes-depuis-les-contrats.md` — Les modèles sont générés depuis les contrats — commit `0ceb571`
+- `issues/0004-poste-de-pilotage.md` — Le poste de pilotage lance tout au clavier — commit `b9d7734`
+- `issues/0005-premier-test-de-bout-en-bout.md` — Premier test de bout en bout du back-end — commit `073a4e5`

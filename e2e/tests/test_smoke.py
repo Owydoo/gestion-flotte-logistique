@@ -19,10 +19,15 @@ def running_simulator(truck_id, kafka_bootstrap_servers) -> Iterator[str]:
     """
     process = subprocess.Popen(
         [
-            sys.executable, "-m", "simulator.main",
-            "--truck-id", truck_id,
-            "--bootstrap-servers", kafka_bootstrap_servers,
-            "--interval", "0.5",
+            sys.executable,
+            "-m",
+            "simulator.main",
+            "--truck-id",
+            truck_id,
+            "--bootstrap-servers",
+            kafka_bootstrap_servers,
+            "--interval",
+            "0.5",
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

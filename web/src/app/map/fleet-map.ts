@@ -28,8 +28,13 @@ const MAPLIBRE_WORKER_URL = '/maplibre-gl-worker.mjs';
   selector: 'app-fleet-map',
   template: `<div #container class="map"></div>`,
   styles: `
-    :host { display: block; }
-    .map { width: 100%; height: 100%; }
+    :host {
+      display: block;
+    }
+    .map {
+      width: 100%;
+      height: 100%;
+    }
   `,
 })
 export class FleetMap {

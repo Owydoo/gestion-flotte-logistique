@@ -14,9 +14,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
  */
 @RestController
 @RequestMapping("/api/tracking")
-class TruckPositionStreamController(
-    private val broadcaster: PositionStreamBroadcaster,
-) {
+class TruckPositionStreamController(private val broadcaster: PositionStreamBroadcaster) {
     @GetMapping("/positions/stream", produces = [MediaType.TEXT_EVENT_STREAM_VALUE])
     fun stream(): SseEmitter = broadcaster.subscribe()
 }

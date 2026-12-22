@@ -12,9 +12,24 @@ import {
   TruckPositionsService,
 } from './truck-positions.service';
 
-const LYON: TruckPosition = { truckId: 'truck-001', latitude: 45.7578, longitude: 4.832, reportedAt: '2026-12-22T10:00:00Z' };
-const ON_THE_ROAD: TruckPosition = { truckId: 'truck-001', latitude: 45.7, longitude: 4.9, reportedAt: '2026-12-22T10:00:01Z' };
-const OTHER_TRUCK: TruckPosition = { truckId: 'truck-002', latitude: 48.8566, longitude: 2.3522, reportedAt: '2026-12-22T10:00:01Z' };
+const LYON: TruckPosition = {
+  truckId: 'truck-001',
+  latitude: 45.7578,
+  longitude: 4.832,
+  reportedAt: '2026-12-22T10:00:00Z',
+};
+const ON_THE_ROAD: TruckPosition = {
+  truckId: 'truck-001',
+  latitude: 45.7,
+  longitude: 4.9,
+  reportedAt: '2026-12-22T10:00:01Z',
+};
+const OTHER_TRUCK: TruckPosition = {
+  truckId: 'truck-002',
+  latitude: 48.8566,
+  longitude: 2.3522,
+  reportedAt: '2026-12-22T10:00:01Z',
+};
 
 describe('TruckPositionsService', () => {
   let service: TruckPositionsService;

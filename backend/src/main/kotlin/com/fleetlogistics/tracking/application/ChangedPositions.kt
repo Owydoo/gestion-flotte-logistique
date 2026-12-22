@@ -23,10 +23,9 @@ class ChangedPositions : TakeChangedPositions {
         }
     }
 
-    override fun take(): List<TruckTracking> =
-        synchronized(lock) {
-            val batch = pending.values.toList()
-            pending = LinkedHashMap()
-            batch
-        }
+    override fun take(): List<TruckTracking> = synchronized(lock) {
+        val batch = pending.values.toList()
+        pending = LinkedHashMap()
+        batch
+    }
 }

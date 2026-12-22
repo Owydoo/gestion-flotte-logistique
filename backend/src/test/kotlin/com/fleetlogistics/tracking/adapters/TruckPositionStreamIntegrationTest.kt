@@ -39,7 +39,10 @@ class TruckPositionStreamIntegrationTest {
             .build()
         val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofLines())
             .thenApply { response ->
-                assertEquals("text/event-stream", response.headers().firstValue("Content-Type").orElse("").substringBefore(';'))
+                assertEquals(
+                    "text/event-stream",
+                    response.headers().firstValue("Content-Type").orElse("").substringBefore(';'),
+                )
                 Thread.ofVirtual().start { response.body().forEach(lines::add) }
             }
 

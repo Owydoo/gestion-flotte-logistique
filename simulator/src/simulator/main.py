@@ -31,7 +31,9 @@ def publish_position(producer: Producer, position: TruckPosition) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bootstrap-servers", default="localhost:9092")
-    parser.add_argument("--interval", type=float, default=DRIVING_INTERVAL_SECONDS, help="seconds between two positions")
+    parser.add_argument(
+        "--interval", type=float, default=DRIVING_INTERVAL_SECONDS, help="seconds between two positions"
+    )
     parser.add_argument("--speed", type=float, default=DRIVING_SPEED_KMH, help="speed of the truck, in km/h")
     parser.add_argument("--truck-id", default=TRUCK_ID, help="identifier of the simulated truck (also the Kafka key)")
     return parser.parse_args(argv)
@@ -51,7 +53,13 @@ def main(argv: list[str] | None = None) -> None:
     trip = RoundTrip(StraightLineRouteCalculator().route(LYON, GRENOBLE), speed_kmh=args.speed)
     log.info(
         "%s drives between %s and %s (%.0f km) at %.0f km/h; position every %.1f s to %s",
-        truck_id, LYON.name, GRENOBLE.name, trip.route.length_km, args.speed, args.interval, POSITIONS_TOPIC,
+        truck_id,
+        LYON.name,
+        GRENOBLE.name,
+        trip.route.length_km,
+        args.speed,
+        args.interval,
+        POSITIONS_TOPIC,
     )
 
     # Real time, no simulated clock yet. Ticks are scheduled from the start so that they do not drift.

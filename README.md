@@ -72,6 +72,7 @@ Il faut aussi Node.js 24 et npm. Le JDK 25 est trouvé automatiquement à son ch
 Puis, à la racine du dépôt :
 
 ```bash
+just doctor   # vérifie les outils, les versions, Docker et les ports libres
 just up
 ```
 
@@ -93,7 +94,11 @@ Tout se pilote depuis le terminal : `just` pour les commandes, l'interface de pr
 |---|---|
 | `just up` | Ouvre l'interface et lance tout. |
 | `just down` | Arrête tout (les données sont gardées). |
-| `just test` | Lance tous les tests (back-end, simulateur, web). |
+| `just doctor` | Vérifie que tout est prêt pour lancer le projet. |
+| `just check` | Vérification rapide après une modification : formatage et tests sans Docker (~30 s). |
+| `just test` | Lance tous les tests (back-end, simulateur, web) et vérifie le formatage. |
+| `just fmt` | Formate tout le code (ktlint, ruff, prettier). |
+| `just clean-e2e` | Efface les camions laissés par les tests de bout en bout. |
 | `just e2e` | Lance les tests de bout en bout sur l'environnement en cours. |
 | `just tail [topic]` | Suit un topic Kafka en direct, en JSON lisible. |
 | `just kafka` | Ouvre Kafka UI. |

@@ -6,7 +6,9 @@ export interface TruckProperties {
 }
 
 /** Converts truck positions into the GeoJSON drawn by the map (longitude first). */
-export function toTruckFeatures(positions: readonly TruckPosition[]): FeatureCollection<Point, TruckProperties> {
+export function toTruckFeatures(
+  positions: readonly TruckPosition[],
+): FeatureCollection<Point, TruckProperties> {
   return {
     type: 'FeatureCollection',
     features: positions.map((position) => ({

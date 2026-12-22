@@ -8,7 +8,8 @@ import com.fleetlogistics.tracking.domain.TruckTracking
 class TrackingService(
     private val repository: TruckTrackingRepository,
     private val changedPositions: ChangedPositions,
-) : ReportTruckPosition, ListLatestPositions {
+) : ReportTruckPosition,
+    ListLatestPositions {
 
     override fun report(command: ReportTruckPositionCommand) {
         val truckId = TruckId(command.truckId)

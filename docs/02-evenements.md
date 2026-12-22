@@ -16,7 +16,7 @@
 ## Les événements, dans l'ordre du parcours
 
 1. `HorlogeRéglée` : l'horloge simulée démarre, change de vitesse ou se met en pause.
-2. `CamionEnregistré` : un camion (et son conducteur) rejoint la flotte. Pour l'exercice, la flotte est créée par un jeu de données initial.
+2. `CamionEnregistré` : un camion (et son conducteur) rejoint la flotte. Pour l'exercice, la flotte est générée par le simulateur au démarrage.
 3. `CommandeCréée` : le simulateur a généré une commande (lieu et heure théoriques de chargement et de livraison), qui est proposée à l'exploitant.
 4. `CommandeAffectée` : l'exploitant a confié la commande à un camion. La commande devient une mission.
 5. `PositionSignalée` : le simulateur (à terme, l'application mobile) a envoyé un point GPS. C'est l'événement le plus fréquent.
@@ -25,14 +25,15 @@
 
 ## Commandes, acteurs et règles
 
-- **RéglerHorloge**, par le développeur, sur l'**Horloge** → `HorlogeRéglée`.
+- **RéglerHorloge**, par le développeur, via le simulateur, sur l'**Horloge** → `HorlogeRéglée`.
   - Règle : la vitesse est positive ; 0 veut dire pause.
+- **EnregistrerCamion**, par le simulateur, sur le **Camion** → `CamionEnregistré`.
 - **CréerCommande**, par le simulateur, sur la **Commande** → `CommandeCréée`.
   - Règle : l'heure de chargement est avant l'heure de livraison.
   - Règle : aucune autre commande n'est `à affecter`.
 - **AffecterCommande**, par l'exploitant, sur la **Commande** → `CommandeAffectée`.
   - Règle : la commande n'est pas déjà affectée.
-- **SignalerPosition**, par le simulateur (à terme, l'application mobile), sur le **Camion** → `PositionSignalée`.
+- **SignalerPosition**, par le simulateur (à terme, l'application mobile), sur le **Suivi de camion** → `PositionSignalée`.
 - **SignalerChargement**, par le conducteur, sur la **Commande** → `ChargementSignalé`.
   - Règle : la commande est affectée à ce camion et pas encore chargée.
 - **SignalerLivraison**, par le conducteur, sur la **Commande** → `LivraisonSignalée`.
@@ -40,9 +41,12 @@
 
 ## Agrégats
 
-- **Horloge** : l'heure simulée et sa vitesse. Il n'y en a qu'une.
-- **Camion** : son identité, son conducteur et sa dernière position connue.
-- **Commande** : les lieux et heures théoriques, le camion affecté et le statut :
+Le module du back-end (ou le composant) qui porte chaque agrégat est indiqué entre parenthèses ; voir [03-architecture.md](03-architecture.md).
+
+- **Horloge** (simulateur) : l'heure simulée et sa vitesse. Il n'y en a qu'une.
+- **Camion** (module Flotte) : son identité et son conducteur.
+- **Suivi de camion** (module Suivi) : la dernière position connue du camion et sa disponibilité. La position est séparée du Camion, parce que c'est un flux très fréquent, qui n'a pas le même rythme que les données de référence de la flotte.
+- **Commande** (module Commandes) : les lieux et heures théoriques, le camion affecté et le statut :
   `à affecter` → `affectée` → `chargée` → `livrée`.
 
 ## Politiques
@@ -70,7 +74,7 @@ flowchart LR
 
     C1[CréerCommande]:::cmd --> A1[Commande]:::agg --> E1[CommandeCréée]:::evt
     C2[AffecterCommande]:::cmd --> A2[Commande]:::agg --> E2[CommandeAffectée]:::evt
-    C3[SignalerPosition]:::cmd --> A3[Camion]:::agg --> E3[PositionSignalée]:::evt
+    C3[SignalerPosition]:::cmd --> A3[Suivi de camion]:::agg --> E3[PositionSignalée]:::evt
     C4[SignalerChargement]:::cmd --> A4[Commande]:::agg --> E4[ChargementSignalé]:::evt
     C5[SignalerLivraison]:::cmd --> A5[Commande]:::agg --> E5[LivraisonSignalée]:::evt
 

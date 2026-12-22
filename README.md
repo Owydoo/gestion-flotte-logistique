@@ -4,7 +4,11 @@ Projet de gestion d'une flotte de véhicules logistiques : suivi des véhicules,
 
 ## État
 
-Projet en démarrage : la stack technique et le périmètre fonctionnel restent à définir.
+Projet en démarrage : la conception est faite, le code n'existe pas encore.
+
+- [Vision et périmètre](docs/01-vision.md)
+- [Event Storming](docs/02-evenements.md)
+- [Architecture technique](docs/03-architecture.md)
 
 ## Démarrer
 

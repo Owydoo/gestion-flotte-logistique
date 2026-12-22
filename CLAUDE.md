@@ -3,7 +3,25 @@
 ## Contexte du projet
 
 Application de gestion de flotte logistique : véhicules, chauffeurs, tournées, maintenance.
-Le projet démarre : stack et architecture ne sont pas encore choisies. Mettre ce fichier à jour dès qu'elles le sont.
+Le projet démarre : la conception est faite, le code n'existe pas encore.
+
+Documentation de référence, à lire avant de travailler :
+
+- `docs/01-vision.md` : vision à terme et périmètre du prototype.
+- `docs/02-evenements.md` : Event Storming du prototype.
+- `docs/03-architecture.md` : architecture technique et tableau des décisions.
+
+## Stack et architecture
+
+- **Back-end** : Spring Boot + Kotlin, monolithe modulaire (modules Flotte, Commandes, Suivi), architecture hexagonale vérifiée par ArchUnit, Spring Data JPA + Flyway sur PostgreSQL (un schéma par module).
+- **Événements** : Kafka, messages JSON avec enveloppe commune ; les modules ne communiquent que par Kafka.
+- **Contrats** : AsyncAPI + JSON Schema dans `contracts/`, source de vérité ; le code Kotlin et Python est généré depuis les schémas.
+- **Simulateur** : Python (`uv`) ; il génère la flotte, les commandes et les positions, joue les conducteurs et détient l'horloge simulée.
+- **Web** : Angular (signals), MapLibre GL + OpenFreeMap ; SSE pour le temps réel, REST pour les actions.
+- **Tests de bout en bout** : Python (pytest) dans `e2e/`, sur le back-end et les échanges de données, sans navigateur.
+- **Local** : Docker Compose pour l'infrastructure (Kafka, PostgreSQL, Kafka UI) ; les applications tournent sur la machine.
+
+Toute nouvelle décision technique est ajoutée au tableau des décisions de `docs/03-architecture.md`.
 
 ## Conventions
 

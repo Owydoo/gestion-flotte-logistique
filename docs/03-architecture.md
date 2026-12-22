@@ -1,0 +1,245 @@
+# 03 — Architecture technique
+
+> Architecture du [prototype (v1)](01-vision.md#prototype-v1), construite à partir de l'[Event Storming](02-evenements.md).
+> Les décisions sont résumées dans le [tableau des décisions](#tableau-des-décisions). Pour changer une décision, mettre à jour sa ligne et noter la date et la raison du changement.
+
+## Vue d'ensemble
+
+```mermaid
+flowchart LR
+    subgraph SIMU[Simulateur — Python]
+        SIM[Conducteurs simulés<br/>flotte, commandes, positions]
+        CLK[Horloge simulée]
+    end
+
+    KAFKA[(Kafka<br/>messages JSON)]
+
+    subgraph BACK[Back-end — Spring Boot + Kotlin, monolithe modulaire]
+        FLO[Module Flotte]
+        CMD[Module Commandes]
+        SUI[Module Suivi]
+    end
+
+    PG[(PostgreSQL<br/>un schéma par module)]
+    WEB[Application web — Angular<br/>MapLibre GL + OpenFreeMap]
+    EXP((Exploitant))
+
+    SIM -- camions, commandes,<br/>positions, chargé / livré --> KAFKA
+    CLK -- HorlogeRéglée --> KAFKA
+    KAFKA -- CommandeAffectée --> SIM
+    KAFKA <--> FLO & CMD & SUI
+    FLO & CMD & SUI --> PG
+    SUI -- flux SSE regroupé --> WEB
+    WEB -- REST : affecter la commande --> CMD
+    EXP --> WEB
+```
+
+Tous les échanges entre le simulateur et le back-end, et entre les modules du back-end, passent par Kafka. L'application web ne parle qu'au back-end : REST pour les actions, SSE pour le temps réel.
+
+## Composants
+
+| Composant | Technologies | Rôle |
+|---|---|---|
+| **Back-end** | Spring Boot, Kotlin, Spring Kafka, Spring Data JPA, Flyway | Logique métier, découpée en trois modules qui communiquent par Kafka. |
+| **Simulateur** | Python, géré avec `uv` | Joue le monde extérieur : génère la flotte, les commandes et les positions, joue les conducteurs, détient l'horloge simulée. |
+| **Application web** | Angular (composants autonomes, signals), RxJS, MapLibre GL, OpenFreeMap | Interface de l'exploitant : carte temps réel, commande à affecter, détail d'un camion. |
+| **Kafka** | Kafka en mode KRaft (sans ZooKeeper) | Transport de tous les messages. |
+| **PostgreSQL** | PostgreSQL, sans PostGIS | Stockage, avec un schéma par module. |
+| **Contrats** | AsyncAPI, JSON Schema | Source de vérité des messages Kafka, partagée entre Kotlin et Python. |
+| **Maquette mobile** | HTML et CSS statiques | Écrans du conducteur, non développés dans le prototype. |
+
+Les versions retenues seront les dernières versions stables au moment de l'initialisation du projet.
+
+## Back-end
+
+### Monolithe modulaire
+
+Une seule application Spring Boot, découpée en trois modules alignés sur les domaines. Chaque module pourra devenir un microservice ([vision à terme](01-vision.md#évolutions-techniques-envisagées)) sans changer sa logique.
+
+| Module | Responsabilité | Agrégats | Événements émis |
+|---|---|---|---|
+| **Flotte** | Identité des camions et de leurs conducteurs (données de référence). | Camion | `CamionEnregistré` |
+| **Commandes** | Cycle de vie des commandes et des missions, API REST d'affectation. | Commande | `CommandeCréée`, `CommandeAffectée`, `ChargementSignalé`, `LivraisonSignalée` |
+| **Suivi** | Dernière position de chaque camion, disponibilité, flux SSE de la carte. | Suivi de camion | `PositionSignalée` |
+
+Règles entre modules :
+
+- Un module ne lit jamais les tables ni les classes internes d'un autre module.
+- Les modules ne s'échangent que des événements, par Kafka. Quand un module a besoin de données d'un autre (par exemple, Suivi a besoin du nom du conducteur), il en garde une copie locale, alimentée par les événements.
+
+### Architecture hexagonale
+
+Chaque module suit la même structure :
+
+```
+<module>/
+├── domain/        # Modèle métier en Kotlin pur : agrégats, règles, événements. Aucune dépendance à Spring, JPA ou Kafka.
+├── application/   # Cas d'utilisation et ports (interfaces) d'entrée et de sortie.
+└── adapters/
+    ├── in/        # REST, SSE, consommateurs Kafka.
+    └── out/       # Persistance JPA, producteurs Kafka.
+```
+
+Des **tests ArchUnit** vérifient ces règles à chaque build :
+
+- `domain` ne dépend de rien d'autre que de lui-même (ni Spring, ni JPA, ni Kafka) ;
+- `application` ne dépend que de `domain` ;
+- seuls les `adapters` dépendent des frameworks ;
+- aucun module ne dépend des classes internes d'un autre module.
+
+### Persistance
+
+- **PostgreSQL**, avec un schéma par module (`flotte`, `commandes`, `suivi`).
+- **Spring Data JPA** : les entités JPA vivent dans `adapters/out` et sont distinctes du modèle du domaine. L'adaptateur fait la conversion.
+- **Flyway** pour les migrations, rangées par module.
+- Seule la **dernière position** de chaque camion est stockée. L'historique reste dans Kafka, le temps de sa durée de conservation.
+
+### Temps réel vers le web
+
+- **SSE** (Server-Sent Events) pour le flux du serveur vers le navigateur : positions, disponibilités, commande à affecter, statut des missions.
+- Les mises à jour sont **regroupées** : environ une fois par seconde, le module Suivi envoie seulement les camions qui ont changé.
+- **REST** pour les actions de l'exploitant (affecter la commande) et le chargement initial des données.
+
+## Messages et contrats
+
+### Format
+
+Tous les messages Kafka sont en **JSON**, avec une enveloppe commune :
+
+| Champ | Contenu |
+|---|---|
+| `type` | Nom de l'événement, par exemple `CommandeAffectee`. |
+| `version` | Version du schéma de ce type de message. |
+| `id` | Identifiant unique du message. |
+| `simulatedTime` | Heure simulée à laquelle le fait a eu lieu. |
+| `data` | Contenu propre au type de message. |
+
+La **clé Kafka** est l'identifiant de l'entité concernée (camion ou commande), pour que Kafka garde l'ordre des messages d'une même entité.
+
+### Contrats partagés
+
+- Le dossier `contracts/` est la **source de vérité** : un fichier **AsyncAPI** (YAML) décrit les topics et les messages, et les données sont décrites en **JSON Schema**.
+- Le code est **généré** depuis les schémas :
+  - côté Python, des modèles Pydantic avec `datamodel-code-generator` ;
+  - côté Kotlin, des data classes avec un plugin Gradle de génération depuis JSON Schema.
+- Des **tests de contrat**, des deux côtés, vérifient que les messages réellement produits respectent les schémas.
+
+### Topics (provisoire)
+
+| Topic | Messages | Particularité |
+|---|---|---|
+| `horloge` | `HorlogeRéglée` | Compacté : seul le dernier réglage compte. |
+| `flotte.camions` | `CamionEnregistré` | Compacté : la liste des camions reste lisible au démarrage. |
+| `commandes.evenements` | `CommandeCréée`, `CommandeAffectée`, `ChargementSignalé`, `LivraisonSignalée` | Clé : identifiant de la commande. |
+| `suivi.positions` | `PositionSignalée` | Le topic le plus chargé. Clé : identifiant du camion. |
+
+Les noms définitifs seront fixés dans `contracts/`.
+
+## Horloge simulée
+
+- Le **simulateur détient l'horloge**. On la règle par sa configuration ou par une commande en ligne.
+- Il ne diffuse pas l'heure en continu, mais un **point de référence** : `HorlogeRéglée` contient l'heure simulée de référence, l'instant réel correspondant et la vitesse (0 = pause).
+- Ce message est publié dans le topic compacté `horloge`. Chaque composant le lit au démarrage, puis calcule lui-même l'heure simulée courante :
+  `heure simulée = heure de référence + (maintenant réel − instant réel de référence) × vitesse`.
+- Chaque message porte aussi son heure simulée dans l'enveloppe.
+- L'application web affiche l'heure simulée et la vitesse, sans pouvoir les modifier.
+
+## Simulateur
+
+- **Langage** : Python, géré avec `uv`.
+- **Flotte** : le simulateur génère la flotte au démarrage (camions et conducteurs) et publie `CamionEnregistré`. Chaque camion est placé dans une ville.
+- **Lieux** : une liste d'environ **40 villes françaises**. Les chargements, les livraisons et les positions de stationnement sont toujours dans ces villes.
+- **Trajets précalculés** : les trajets routiers entre toutes les paires de villes (environ 1 560) sont calculés **une seule fois** par un script versionné, à partir du serveur de démonstration public d'OSRM, interrogé lentement (environ 1 requête par seconde). Ils sont stockés dans le simulateur sous forme de polylignes encodées. Le calcul de trajet est caché derrière une interface, pour pouvoir brancher plus tard un moteur d'itinéraire.
+- **Camions sans mission** : ils restent garés dans leur ville et envoient leur position **toutes les 10 secondes réelles**. Un camion en mission envoie sa position **toutes les secondes réelles**.
+- **Commandes** : une commande est générée au démarrage, puis une nouvelle à chaque `CommandeAffectée`.
+- **Conducteurs** : à la réception de `CommandeAffectée`, le camion roule vers le point de chargement, signale « chargé », roule vers le point de livraison, puis signale « livré ».
+
+## Application web
+
+- **Angular**, avec des composants autonomes.
+- **État** : des services qui exposent des **signals**. Le flux SSE est consommé avec RxJS, puis converti en signals.
+- **Carte** : **MapLibre GL** (rendu WebGL, adapté à des milliers de camions), avec le fond de carte **OpenFreeMap** (tuiles OpenStreetMap, sans clé). Les camions sont dessinés dans un calque GeoJSON mis à jour par le flux SSE.
+
+## Organisation du dépôt
+
+Un dépôt unique (monorepo) :
+
+```
+gestion-flotte-logistique/
+├── contracts/      # AsyncAPI et JSON Schema : source de vérité des messages
+├── backend/        # Spring Boot + Kotlin (Gradle), modules Flotte, Commandes, Suivi
+├── simulator/      # Python (uv), données des villes et des trajets précalculés
+├── web/            # Angular
+├── e2e/            # Tests de bout en bout en Python (pytest)
+├── docs/           # Vision, Event Storming, architecture, maquettes
+│   └── maquettes/  # Maquette HTML statique de l'application mobile
+└── compose.yaml    # Infrastructure locale
+```
+
+## Environnement local
+
+- **Docker Compose** lance l'infrastructure : Kafka (KRaft), PostgreSQL et **Kafka UI** (pour voir les topics et les messages).
+- Le **back-end**, le **simulateur** et l'**application web** tournent directement sur la machine (IDE ou terminal), pour déboguer et recharger rapidement.
+- Plus tard : un profil Compose qui lance tout d'une seule commande, pour les démos.
+
+## Tests
+
+| Niveau | Outils | Ce qui est vérifié |
+|---|---|---|
+| Domaine (back-end) | JUnit 5, MockK | Règles métier des agrégats, en Kotlin pur, sans Spring. |
+| Architecture | ArchUnit | Règles de l'hexagonal et isolement des modules. |
+| Intégration (back-end) | Testcontainers (Kafka, PostgreSQL) | Adaptateurs de persistance et Kafka, avec de vrais conteneurs. |
+| Contrats | Validation JSON Schema (Kotlin et Python) | Les messages produits respectent `contracts/`. |
+| Simulateur | pytest | Déplacement le long des trajets, respect de l'horloge, comportement des conducteurs. |
+| Web | Outil de test par défaut d'Angular | Services et conversion du flux SSE en état. |
+| Bout en bout | pytest, dans `e2e/` | Le back-end et les échanges de données, sans navigateur. |
+
+Les **tests de bout en bout** traitent le système comme une boîte noire. Ils injectent des messages dans Kafka, appellent l'API REST, écoutent le flux SSE et les topics, et vérifient le résultat :
+
+- **Scénarios** : le test joue lui-même le simulateur (commandes, positions, « chargé », « livré »), avec des horaires précis. Les scénarios sont déterministes, rapides, et couvrent les cas limites.
+- **Test de fumée** : il lance le vrai simulateur quelques secondes et vérifie que l'ensemble tourne.
+
+Les tests de bout en bout passant par le navigateur sont dans les [évolutions envisagées](01-vision.md#évolutions-techniques-envisagées).
+
+## Tableau des décisions
+
+Décisions prises le 2026-12-22.
+
+| # | Sujet | Décision | Pourquoi | Options écartées |
+|---|---|---|---|---|
+| 1 | Découpage du back-end | Monolithe modulaire Spring Boot + Kotlin | Simple à lancer et à déboguer, tout en préparant les microservices. | Plusieurs services dès le prototype ; monolithe sans modules. |
+| 2 | Modules | Flotte, Commandes, Suivi | Aligné sur l'Event Storming. Les positions, très fréquentes, sont isolées dans Suivi, qui pourra passer à l'échelle seul. | Quatre modules (avec un BFF « Carte ») ; deux modules (Flotte et Suivi fusionnés). |
+| 3 | Structure des modules | Architecture hexagonale, vérifiée par ArchUnit | Domaine indépendant des frameworks ; les règles sont vérifiées automatiquement. | — |
+| 4 | Communication entre modules | Événements par Kafka | C'est déjà l'architecture des microservices, et on pratique Kafka sur tout le parcours. | Spring Modulith (événements en mémoire) ; appels directs. |
+| 5 | Format des messages | JSON avec une enveloppe commune ; clé = identifiant de l'entité | Simple et lisible, suffisant pour le prototype. | Avro et Schema Registry ; Protobuf. |
+| 6 | Contrats | AsyncAPI et JSON Schema dans `contracts/`, génération de code et tests de contrat | Deux langages côté serveur : une source de vérité unique, et toute dérive est détectée. | Classes écrites à la main ; documentation seule. |
+| 7 | Stockage | PostgreSQL, un schéma par module, Flyway, dernière position seulement | Chaque module possède ses données ; l'historique reste dans Kafka. | PostGIS ; event sourcing. |
+| 8 | Persistance | Spring Data JPA, entités séparées du domaine | Standard du marché, compétence Spring la plus utile ; l'hexagonal limite ses inconvénients. | Spring Data JDBC ; jOOQ. |
+| 9 | Temps réel vers le web | SSE regroupé (environ 1 fois par seconde) et REST pour les actions | Le flux ne va que du serveur vers le navigateur ; SSE est simple et se reconnecte seul. | WebSocket + STOMP ; WebSocket brut. |
+| 10 | Application web | Angular, signals et services | Technologie éprouvée et structurée, proche de Spring (TypeScript, classes, injection de dépendances). | React ; NgRx SignalStore ; NgRx Store. |
+| 11 | Carte | MapLibre GL et OpenFreeMap | Rendu WebGL adapté à des milliers de camions ; fond de carte gratuit, sans clé. | Leaflet ; MapTiler ; PMTiles local. |
+| 12 | Langage du simulateur | Python | Choix d'apprentissage ; les contrats partagés compensent le deuxième langage. | Kotlin avec Spring Boot ; Kotlin seul ; Go. |
+| 13 | Flotte initiale | Générée par le simulateur, qui publie `CamionEnregistré` | Permet de faire varier facilement la taille de la flotte. | Fichier chargé par le module Flotte ; fichier partagé sans événement. |
+| 14 | Horloge simulée | Détenue par le simulateur ; point de référence publié dans un topic compacté | Le simulateur joue le monde ; la pause s'applique d'abord chez lui. | Module Horloge dans le back-end avec panneau web ; service dédié. |
+| 15 | Trajets | Environ 40 villes, trajets précalculés une fois via la démo OSRM | Routes réalistes sans service à lancer. | Ligne droite ; OSRM local ; OpenRouteService. |
+| 16 | Camions sans mission | Garés dans leur ville, position toutes les 10 s (1 s en roulant) | Modèle cohérent et charge Kafka réaliste. | Trajets hors système ; aucun envoi à l'arrêt. |
+| 17 | Environnement local | Monorepo ; Docker Compose pour Kafka, PostgreSQL et Kafka UI ; applications sur la machine | Débogage et rechargement rapides. | Tout dans Compose ; dev containers. |
+| 18 | Tests | Domaine, ArchUnit, Testcontainers, contrats, pytest, tests unitaires Angular | Chaque couche est vérifiée au bon niveau. | — |
+| 19 | Tests de bout en bout | Python dans `e2e/`, back-end et échanges de données ; le test joue le simulateur, plus un test de fumée | Importants pour la maintenabilité ; les tests par navigateur sont coûteux à maintenir. | Playwright par le navigateur (reporté) ; vrai simulateur seulement. |
+| 20 | Maquette mobile | HTML statique dans `docs/maquettes/` | Versionnée avec le reste, modifiable sans outil. | Figma ; artefact Claude ; croquis en Markdown. |
+
+## Questions ouvertes
+
+- **Messages du simulateur** : le simulateur publie-t-il des *commandes* (par exemple `EnregistrerCamion`), que le back-end valide avant d'émettre l'événement, ou directement des *événements* (`CamionEnregistré`) ? À trancher en écrivant les contrats.
+- **Noms des topics** et durée de conservation des positions.
+- **Taille de la flotte** par défaut et vitesse de l'horloge par défaut.
+
+## Prochaines étapes
+
+1. **Squelette de bout en bout** : une première tranche minimale, où un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Elle met en place `contracts/`, `compose.yaml` et les trois applications.
+2. **Workspace Claude** : une fois le squelette en place,
+   - enrichir le `CLAUDE.md` (stack, commandes pour lancer et tester chaque partie, règles d'architecture), éventuellement avec un `CLAUDE.md` par sous-dossier ;
+   - ajouter un dossier `.claude/` versionné : permissions préautorisées pour les commandes courantes, hooks (formatage, tests), skills ou commandes du projet ;
+   - préciser l'articulation avec le projet Claude dans l'app.
+3. **Parcours complet** : commande à affecter, affectation, mission jusqu'à la livraison.
+4. **Tests de bout en bout** (`e2e/`), puis la **maquette mobile**.

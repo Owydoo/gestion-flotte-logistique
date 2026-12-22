@@ -21,7 +21,7 @@ Légende : ✅ dans le prototype, ⚠️ partiellement, ❌ hors prototype.
 
 | Domaine | Ce qu'il couvre | Prototype |
 |---|---|---|
-| **Commandes et missions** | Réception des commandes, affectation à un camion, suivi de l'avancement. Plus tard : plusieurs commandes à affecter en parallèle, commandes passées par des clients, commandes à plusieurs arrêts (tournées). | ✅ une commande à la fois, trajet simple |
+| **Commandes et missions** | Réception des commandes, affectation à un camion, suivi de l'avancement. Plus tard : plusieurs commandes à affecter en parallèle, commandes passées par des clients, commandes à plusieurs arrêts (tournées), camions occupés par des missions venues d'autres systèmes. | ✅ une commande à la fois, trajet simple |
 | **Suivi temps réel** | Positions GPS, carte de la flotte, disponibilité des camions. Plus tard : retards, prédiction de l'heure d'arrivée. | ✅ positions et disponibilité |
 | **Flotte** | Camions, types, capacités, contraintes de chargement. | ⚠️ camion minimal |
 | **Conducteurs** | Conducteurs distincts des camions, temps de conduite réglementaires. | ⚠️ fusionné avec le camion |
@@ -36,6 +36,15 @@ Légende : ✅ dans le prototype, ⚠️ partiellement, ❌ hors prototype.
 - Architecture événementielle : les domaines communiquent par événements (Kafka), ce qui permet d'en ajouter sans réécrire les autres.
 - Une horloge simulée commune, pour pouvoir jouer des scénarios en temps accéléré.
 - Le simulateur reste un acteur à part entière pour tester à grande échelle.
+
+### Évolutions techniques envisagées
+
+L'architecture du prototype est décrite dans [03-architecture.md](03-architecture.md). À terme :
+
+- **Microservices** : chaque module du back-end (Flotte, Commandes, Suivi) devient un service indépendant. Le prototype y est préparé, puisque les modules ne communiquent déjà que par Kafka.
+- **Application mobile native** pour les conducteurs, à la place de la maquette.
+- **Tests de bout en bout par le navigateur** (par exemple avec Playwright), en plus des tests de bout en bout du back-end.
+- **Trajets calculés à la volée** par un moteur d'itinéraire, au lieu des trajets précalculés entre villes.
 
 ## Prototype (v1)
 

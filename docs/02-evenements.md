@@ -46,7 +46,7 @@
 
 ## Politiques
 
-- Quand `CommandeAffectée`, alors **le simulateur génère la commande suivante**.
+- Au démarrage du simulateur, puis quand `CommandeAffectée`, alors **le simulateur génère une commande**. Il y a ainsi toujours une commande à affecter.
 - Quand `CommandeAffectée`, alors **notifier le conducteur** sur l'application mobile.
 - Quand `CommandeAffectée`, `ChargementSignalé` ou `LivraisonSignalée`, alors **recalculer la disponibilité** du camion.
 - Quand `PositionSignalée`, alors **mettre à jour la carte** en temps réel.
@@ -82,7 +82,8 @@ flowchart LR
     E2 --> P1{{Notifier le conducteur}}:::policy
     E2 & E4 & E5 --> P2{{Recalculer la disponibilité}}:::policy
     E3 --> P3{{Mettre à jour la carte}}:::policy
-    E2 --> P4{{Générer la commande suivante}}:::policy
+    START([Démarrage du simulateur]):::actor --> P4{{Générer une commande}}:::policy
+    E2 --> P4
     P4 --> C1
 
     P1 --> V4[Ma mission]:::view

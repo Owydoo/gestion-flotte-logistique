@@ -55,7 +55,7 @@ Pour cela, il doit savoir à tout moment :
 ### Concepts
 
 - **Camion** : un véhicule de la flotte et son conducteur. Pour l'instant, le camion et le conducteur ne forment qu'une seule entité.
-- **Commande** : un seul trajet, avec un lieu et une heure théorique de chargement, et un lieu et une heure théorique de livraison. Les commandes sont générées par le simulateur. Il n'y a qu'une commande à affecter à la fois : la suivante arrive une fois celle-ci affectée. Plusieurs camions peuvent être en mission en même temps.
+- **Commande** : un seul trajet, avec un lieu et une heure théorique de chargement, et un lieu et une heure théorique de livraison. Les commandes sont générées par le simulateur. Il n'y a qu'une commande à affecter à la fois : la première arrive au démarrage du simulateur, la suivante une fois la précédente affectée. Plusieurs camions peuvent être en mission en même temps.
 - **Mission** : une commande affectée à un camion. Le conducteur fait avancer son statut depuis l'application mobile :
   `affectée` → `chargée` → `livrée`.
 - **Position** : un point GPS (latitude, longitude, horodatage) envoyé par l'application mobile du conducteur.
@@ -76,7 +76,7 @@ Pour cela, il doit savoir à tout moment :
 - L'application mobile du conducteur envoie ses positions GPS, qui passent par Kafka.
 - **Simulateur** : un outil local remplace les téléphones. Il génère des trajets réalistes pour des centaines ou des milliers de camions.
 - **Temps accéléré** : l'horloge simulée peut être accélérée (par exemple, 1 heure simulée par minute réelle) pour voir une mission se dérouler rapidement. Le simulateur joue aussi les actions des conducteurs (« chargé », « livré »).
-- **Commandes** : le simulateur génère aussi les commandes. Il en propose une nouvelle dès que la précédente est affectée.
+- **Commandes** : le simulateur génère aussi les commandes. Il en génère une au démarrage, puis une nouvelle dès que la précédente est affectée.
 
 ### Hors périmètre
 

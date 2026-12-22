@@ -117,6 +117,9 @@ Des **tests ArchUnit** vérifient ces règles à chaque build :
 
 - **SSE** (Server-Sent Events) pour le flux du serveur vers le navigateur : positions, disponibilités, commande à affecter, statut des missions.
 - Les mises à jour sont **regroupées** : environ une fois par seconde, le module Suivi envoie seulement les camions qui ont changé.
+  - Point d'accès : `GET /api/tracking/positions/stream` (`text/event-stream`). Chaque événement `positions` contient un tableau JSON des camions dont la position a changé depuis l'envoi précédent, au même format que `GET /api/tracking/positions`. Un commentaire est envoyé après 15 s sans changement, pour garder la connexion ouverte.
+  - Dans l'hexagone, la couche `application` garde les positions changées (au plus une par camion) et le cas d'utilisation `TakeChangedPositions` les rend une fois par seconde à l'adaptateur d'entrée SSE (`adapters/inbound/sse`), qui les diffuse à tous les navigateurs connectés.
+  - Côté web, le service reconnecte le flux après une coupure, puis recharge l'état complet par REST.
 - **REST** pour les actions de l'exploitant (affecter la commande) et le chargement initial des données.
 
 ## Messages et contrats

@@ -4,8 +4,9 @@ Projet de gestion d'une flotte de véhicules logistiques : suivi des véhicules,
 
 ## État
 
-Le squelette de bout en bout est en cours : un camion simulé, garé à Lyon, publie sa position dans Kafka ;
-le module Suivi du back-end l'enregistre et l'expose en REST ; l'application web l'affiche sur la carte.
+Le squelette de bout en bout est en cours : un camion simulé fait l'aller-retour entre Lyon et Grenoble et publie
+sa position dans Kafka toutes les secondes ; le module Suivi du back-end l'enregistre, l'expose en REST et la pousse
+en temps réel (flux SSE) ; l'application web déplace le camion sur la carte sans rechargement.
 
 - [Vision et périmètre](docs/01-vision.md)
 - [Event Storming](docs/02-evenements.md)
@@ -32,7 +33,7 @@ cd backend
 export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home   # si le JDK par défaut n'est pas le 25
 ./gradlew bootRun
 
-# 3. Simulateur : publie la position de truck-001 toutes les 10 s
+# 3. Simulateur : truck-001 roule entre Lyon et Grenoble à 70 km/h et publie sa position toutes les secondes
 cd simulator
 uv run simulator
 
@@ -43,6 +44,8 @@ npm start
 ```
 
 Vérifier que la position arrive : `curl http://localhost:8080/api/tracking/positions`.
+Suivre le flux temps réel : `curl -N http://localhost:8080/api/tracking/positions/stream`
+(un événement `positions` environ chaque seconde, avec les camions qui ont bougé).
 
 Tout arrêter : `Ctrl+C` dans les terminaux du back-end, du simulateur et de l'application web, puis `docker compose down`
 (ajouter `-v` pour effacer aussi les données PostgreSQL).
@@ -51,7 +54,7 @@ Tout arrêter : `Ctrl+C` dans les terminaux du back-end, du simulateur et de l'a
 
 ```bash
 cd backend && ./gradlew build          # domaine (JUnit 5, MockK), ArchUnit, intégration (Testcontainers : Docker doit tourner)
-cd simulator && uv run pytest          # construction des messages et conformité au JSON Schema de contracts/
+cd simulator && uv run pytest          # trajets et déplacement, construction des messages, conformité au JSON Schema de contracts/
 cd web && npm test -- --watch=false    # tests unitaires Angular (Vitest)
 ```
 

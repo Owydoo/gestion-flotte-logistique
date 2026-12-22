@@ -12,6 +12,6 @@ export class App implements OnInit {
   protected readonly trucks = inject(TruckPositionsService);
 
   ngOnInit(): void {
-    this.trucks.load();
+    this.trucks.start();
   }
 }

@@ -1,6 +1,7 @@
 <header>
   <h1>Gestion de flotte</h1>
   <span class="count">{{ trucks.positions().length }} camion(s)</span>
+  <span class="live" [class.on]="trucks.live()">{{ trucks.live() ? 'En direct' : 'Hors ligne' }}</span>
   @if (trucks.error(); as error) {
     <span class="error">{{ error }}</span>
   }

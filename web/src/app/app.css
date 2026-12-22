@@ -17,6 +17,14 @@ h1 {
   font-size: 1.25rem;
 }
 
+.live {
+  color: #6b7280;
+}
+
+.live.on {
+  color: #15803d;
+}
+
 .error {
   color: #b91c1c;
 }

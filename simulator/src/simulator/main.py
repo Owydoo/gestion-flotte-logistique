@@ -1,20 +1,21 @@
-"""Publishes the fixed position of one parked truck every 10 seconds."""
+"""Drives one truck back and forth between Lyon and Grenoble and publishes its position every second."""
 
 import argparse
 import logging
 import signal
 import threading
+import time
 from datetime import UTC, datetime
 
 from confluent_kafka import Producer
 
 from simulator.messages import TruckPosition, encode, truck_position_reported
+from simulator.routes import GRENOBLE, LYON, RoundTrip, StraightLineRouteCalculator
 
 POSITIONS_TOPIC = "tracking.positions"
-PARKED_INTERVAL_SECONDS = 10.0
-
-# One truck parked in Lyon (place Bellecour).
-PARKED_TRUCK = TruckPosition(truck_id="truck-001", latitude=45.7578, longitude=4.8320)
+DRIVING_INTERVAL_SECONDS = 1.0
+DRIVING_SPEED_KMH = 70.0
+TRUCK_ID = "truck-001"
 
 log = logging.getLogger("simulator")
 
@@ -23,14 +24,15 @@ def publish_position(producer: Producer, position: TruckPosition) -> None:
     # No simulated clock yet: simulatedTime is the real time.
     message = truck_position_reported(position, simulated_time=datetime.now(UTC))
     producer.produce(POSITIONS_TOPIC, key=position.truck_id.encode("utf-8"), value=encode(message))
-    producer.flush(10)
-    log.info("Published %s for %s", message["id"], position.truck_id)
+    producer.poll(0)  # Serves delivery callbacks without blocking.
+    log.debug("Published %s for %s at %.5f, %.5f", message["id"], position.truck_id, position.latitude, position.longitude)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bootstrap-servers", default="localhost:9092")
-    parser.add_argument("--interval", type=float, default=PARKED_INTERVAL_SECONDS)
+    parser.add_argument("--interval", type=float, default=DRIVING_INTERVAL_SECONDS, help="seconds between two positions")
+    parser.add_argument("--speed", type=float, default=DRIVING_SPEED_KMH, help="speed of the truck, in km/h")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -40,10 +42,22 @@ def main() -> None:
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
-    log.info("Publishing the position of %s every %.0f s to %s", PARKED_TRUCK.truck_id, args.interval, POSITIONS_TOPIC)
+    trip = RoundTrip(StraightLineRouteCalculator().route(LYON, GRENOBLE), speed_kmh=args.speed)
+    log.info(
+        "%s drives between %s and %s (%.0f km) at %.0f km/h; position every %.1f s to %s",
+        TRUCK_ID, LYON.name, GRENOBLE.name, trip.route.length_km, args.speed, args.interval, POSITIONS_TOPIC,
+    )
+
+    # Real time, no simulated clock yet. Ticks are scheduled from the start so that they do not drift.
+    started = time.monotonic()
+    published = 0
     while not stop.is_set():
-        publish_position(producer, PARKED_TRUCK)
-        stop.wait(args.interval)
+        point = trip.position_after(time.monotonic() - started)
+        publish_position(producer, TruckPosition(TRUCK_ID, point.latitude, point.longitude))
+        published += 1
+        if published % 60 == 0:
+            log.info("%s at %.5f, %.5f (%d positions published)", TRUCK_ID, point.latitude, point.longitude, published)
+        stop.wait(max(0.0, started + published * args.interval - time.monotonic()))
     producer.flush(10)
     log.info("Simulator stopped")
 

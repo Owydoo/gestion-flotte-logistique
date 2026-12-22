@@ -239,6 +239,8 @@ Les processus sont de deux sortes :
 | Tests de bout en bout | `e2e-tests` | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
 | Régénérer les contrats | `contracts` | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
 
+Chaque processus porte un *namespace* qui dit sa nature : `infra`, `app`, `kafka` (outils d'observation), `test`, `codegen` (génération de code). Il s'affiche dans la colonne NAMESPACE, et `just up` trie la liste par cette colonne.
+
 Les processus à la demande appellent les recettes du `justfile` : une seule définition de chaque commande.
 
 **just** (configuré dans le `justfile`) reste le point d'entrée en ligne de commande. Il sert à démarrer l'interface, et à lancer les mêmes actions dans des scripts ou en intégration continue, sans l'interface :

@@ -13,7 +13,7 @@ default:
 
 # Open the process-compose TUI and start infrastructure, backend, simulator and web
 up:
-    process-compose up
+    process-compose up --sort namespace
 
 # Stop the applications and the infrastructure (data volumes are kept)
 down:

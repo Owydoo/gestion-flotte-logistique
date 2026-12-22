@@ -53,6 +53,18 @@ Available recipes:
 
 `just up` ouvre l'interface. En haut, la liste des processus avec leur état (`Running`, `Disabled` pour les processus à la demande), leur santé (`Ready`), leur mémoire et leur CPU ; en bas, les logs du processus sélectionné ; tout en bas, la barre des raccourcis.
 
+La colonne NAMESPACE indique d'un coup d'œil la nature de chaque processus, et la liste est triée par cette colonne :
+
+| Namespace | Nature | Processus |
+|---|---|---|
+| `app` | Nos applications | `backend`, `simulator`, `web` |
+| `codegen` | Génération de code | `contracts` |
+| `infra` | Infrastructure Docker | `infrastructure` |
+| `kafka` | Outils pour observer Kafka | `tail-positions`, `kafka-ui` |
+| `test` | Lancement de tests | `tests`, `e2e-tests` |
+
+L'interface est au clavier : il n'y a pas d'infobulle au survol de la souris. Le détail d'un processus (commande, dossier) s'obtient avec `F3`.
+
 ![Interface process-compose : les processus et leur état en haut, les logs du back-end en bas](../images/process-compose.png)
 
 ### Les processus

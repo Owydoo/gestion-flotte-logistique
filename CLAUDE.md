@@ -31,6 +31,15 @@ Toute nouvelle décision technique est ajoutée au tableau des décisions de `do
 - Travailler sur une branche dédiée pour chaque changement significatif ; `main` reste stable.
 - Ne rien pousser vers un dépôt distant sans demande explicite. Le dépôt distant est `origin`, un dépôt GitHub privé.
 
+## Organisation des docs et tickets
+
+- `docs/01-vision.md`, `docs/02-evenements.md`, `docs/03-architecture.md` : documents de référence, tenus à jour à chaque changement.
+- `prd/<NNNN>-<slug>.md` : un PRD par fonctionnalité, avec sa propre numérotation.
+- `issues/<NNNN>-<slug>.md` : tous les tickets, **à plat** (pas de sous-dossier par fonctionnalité), avec une **numérotation unique pour tout le projet** : un nouveau ticket prend le numéro qui suit le plus grand existant, sans jamais repartir à 0001. Les commits citent le ticket par `(#NNNN)`.
+- Un ticket renvoie à son PRD par son champ `Parent` ; c'est ce lien qui regroupe les tickets d'une fonctionnalité.
+- `docs/features/<slug>.md` : une page par fonctionnalité livrée (ce qu'elle fait, surface technique, décisions, tickets et commits), référencée dans « Fonctionnalités livrées » ci-dessous.
+- Ne pas déplacer ni renuméroter un ticket existant : les commits, les champs « Blocked by » et `docs/features/` y renvoient. Si `issues/` devient trop chargé, les tickets terminés pourront être archivés dans `issues/done/` en gardant leur numéro, à condition que la numérotation des nouveaux tickets en tienne compte.
+
 ## Travail partagé terminal / projet Claude
 
 Ce dossier est utilisé à la fois depuis le terminal (`claude` lancé ici) et depuis le projet Claude dans l'app.

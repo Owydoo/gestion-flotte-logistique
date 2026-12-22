@@ -1,6 +1,6 @@
 # 02 — Event Storming
 
-> Première version de l'Event Storming, construite à partir de [01-vision.md](01-vision.md).
+> Première version de l'Event Storming, construite à partir de la partie [Prototype (v1)](01-vision.md#prototype-v1) de la vision : elle ne couvre que le prototype.
 > Les noms métier sont en français ici ; ils seront traduits en anglais dans le code.
 
 ## Légende

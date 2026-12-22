@@ -3,7 +3,7 @@
 ## Contexte du projet
 
 Application de gestion de flotte logistique : véhicules, chauffeurs, tournées, maintenance.
-Le projet démarre : la conception est faite, le code n'existe pas encore.
+Le squelette de bout en bout est en place (voir « Fonctionnalités livrées »). Tout se lance avec `just up` ; `just test` lance les tests, `just e2e` les tests de bout en bout sur l'environnement lancé.
 
 Documentation de référence, à lire avant de travailler :
 
@@ -39,3 +39,7 @@ Git est la source de vérité entre les deux :
 - Une seule source modifie les mêmes fichiers à la fois. Ne pas éditer un fichier en parallèle depuis le terminal et depuis le projet Claude.
 - Avant de commencer : `git status` pour voir les changements en cours de l'autre côté.
 - Terminer une session de travail par un commit, pour que l'autre côté reparte d'un état propre.
+
+## Fonctionnalités livrées
+
+- [Squelette de bout en bout](docs/features/squelette-bout-en-bout.md) — un camion simulé roule sur la carte, de Kafka au web

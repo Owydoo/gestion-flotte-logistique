@@ -3,9 +3,9 @@ info:
   title: Gestion de flotte logistique — messages Kafka
   version: 0.1.0
   description: >
-    Source de vérité des messages échangés par Kafka. Les données sont décrites
-    en JSON Schema dans `schemas/`. Pour l'instant, les modèles sont écrits à la
-    main côté Kotlin et côté Python (la génération de code viendra ensuite).
+    Source de vérité des messages échangés par Kafka. Les messages sont décrits
+    en JSON Schema dans `schemas/` ; les modèles Python (Pydantic) et Kotlin
+    (data classes) sont générés depuis ces schémas.
 defaultContentType: application/json
 
 channels:
@@ -34,6 +34,12 @@ components:
       name: TruckPositionReported
       title: PositionSignalée
       contentType: application/json
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: Identifiant du camion (data.truckId).
+          bindingVersion: 0.5.0
       payload:
         schemaFormat: application/schema+json;version=draft-07
         schema:

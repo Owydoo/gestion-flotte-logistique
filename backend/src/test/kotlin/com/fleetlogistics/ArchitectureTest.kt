@@ -12,6 +12,8 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 class ArchitectureTest {
 
     private companion object {
+        const val CONTRACTS = "com.fleetlogistics.contracts.."
+
         val FRAMEWORKS = arrayOf(
             "org.springframework..",
             "jakarta.persistence..",
@@ -43,6 +45,12 @@ class ArchitectureTest {
     val `only adapters depend on frameworks`: ArchRule =
         noClasses().that().resideOutsideOfPackages("..adapters..", "com.fleetlogistics")
             .should().dependOnClassesThat().resideInAnyPackage(*FRAMEWORKS)
+
+    /** Classes generated from contracts/schemas describe Kafka messages: only Kafka adapters translate them. */
+    @ArchTest
+    val `only Kafka adapters use the classes generated from the contracts`: ArchRule =
+        noClasses().that().resideOutsideOfPackages(CONTRACTS, "..adapters..kafka..")
+            .should().dependOnClassesThat().resideInAPackage(CONTRACTS)
 
     @ArchTest
     val `domain and application do not depend on adapters`: ArchRule =

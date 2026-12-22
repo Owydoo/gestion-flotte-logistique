@@ -54,8 +54,17 @@ Tout arrêter : `Ctrl+C` dans les terminaux du back-end, du simulateur et de l'a
 
 ```bash
 cd backend && ./gradlew build          # domaine (JUnit 5, MockK), ArchUnit, intégration (Testcontainers : Docker doit tourner)
-cd simulator && uv run pytest          # trajets et déplacement, construction des messages, conformité au JSON Schema de contracts/
+cd simulator && uv run pytest          # trajets et déplacement, messages conformes aux JSON Schema de contracts/, code généré à jour
 cd web && npm test -- --watch=false    # tests unitaires Angular (Vitest)
+```
+
+## Régénérer le code des contrats
+
+Les modèles de messages sont générés depuis les JSON Schema de [`contracts/`](contracts/README.md) :
+
+```bash
+cd simulator && uv run datamodel-codegen   # modèles Pydantic du simulateur (code commité : commiter le résultat)
+cd backend && ./gradlew generate           # data classes Kotlin (dans build/, aussi faites à chaque build)
 ```
 
 Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe,

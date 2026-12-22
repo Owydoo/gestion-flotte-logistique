@@ -1,45 +1,34 @@
-"""Kafka messages, written by hand from contracts/schemas (code generation comes later)."""
+"""Builds and serializes Kafka messages with the models generated from contracts/schemas."""
 
-import json
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
-TRUCK_POSITION_REPORTED = "TruckPositionReported"
-TRUCK_POSITION_REPORTED_VERSION = 1
+from simulator.generated.truck_position_reported_v1_schema import Data, TruckPositionReported
 
 
 @dataclass(frozen=True)
 class TruckPosition:
+    """Position of a simulated truck (simulator state, not a message)."""
+
     truck_id: str
     latitude: float
     longitude: float
-
-
-def _format_time(moment: datetime) -> str:
-    return moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def truck_position_reported(
     position: TruckPosition,
     simulated_time: datetime,
     message_id: uuid.UUID | None = None,
-) -> dict:
-    """Builds the TruckPositionReported envelope for a truck position."""
-    return {
-        "type": TRUCK_POSITION_REPORTED,
-        "version": TRUCK_POSITION_REPORTED_VERSION,
-        "id": str(message_id or uuid.uuid4()),
-        "simulatedTime": _format_time(simulated_time),
-        "data": {
-            "truckId": position.truck_id,
-            "latitude": position.latitude,
-            "longitude": position.longitude,
-        },
-    }
+) -> TruckPositionReported:
+    """Builds the TruckPositionReported message for a truck position."""
+    return TruckPositionReported(
+        id=message_id or uuid.uuid4(),
+        simulated_time=simulated_time,
+        data=Data(truck_id=position.truck_id, latitude=position.latitude, longitude=position.longitude),
+    )
 
 
-def encode(message: dict) -> bytes:
-    return json.dumps(message, separators=(",", ":")).encode("utf-8")
-
-
+def encode(message: TruckPositionReported) -> bytes:
+    """Serializes a message to JSON with the field names of the contract (camelCase)."""
+    return message.model_dump_json(by_alias=True).encode("utf-8")

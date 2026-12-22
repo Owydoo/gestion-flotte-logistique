@@ -1,3 +1,15 @@
+import net.pwall.json.kotlin.codegen.gradle.JSONSchemaCodegen
+import net.pwall.json.kotlin.codegen.gradle.JSONSchemaCodegenPlugin
+
+buildscript {
+	repositories {
+		mavenCentral()
+	}
+	dependencies {
+		classpath("net.pwall.json:json-kotlin-gradle:0.121")
+	}
+}
+
 plugins {
 	kotlin("jvm") version "2.4.21"
 	kotlin("plugin.spring") version "2.4.21"
@@ -40,7 +52,33 @@ dependencies {
 	testImplementation("org.awaitility:awaitility-kotlin")
 	testImplementation("io.mockk:mockk:1.14.13")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
+	testImplementation("com.networknt:json-schema-validator:3.0.9")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Message classes generated from the JSON Schemas of contracts/ (source of truth) into build/generated-sources/kotlin.
+// One class per schema (EnvelopeV1 included: the message schemas reference its fields).
+val contractSchemas = layout.projectDirectory.dir("../contracts/schemas")
+
+apply<JSONSchemaCodegenPlugin>()
+
+configure<JSONSchemaCodegen> {
+	packageName.set("com.fleetlogistics.contracts")
+	generatorComment.set("Generated from contracts/schemas during the Gradle build: edit the schemas, not this file.")
+	inputs {
+		inputFile(contractSchemas.asFile)
+	}
+}
+
+val generateContracts = tasks.named("generate") {
+	group = "contracts"
+	description = "Generates the Kotlin message classes from contracts/schemas."
+	inputs.files(fileTree(contractSchemas)).withPathSensitivity(PathSensitivity.RELATIVE)
+	outputs.dir(layout.buildDirectory.dir("generated-sources/kotlin"))
+}
+
+sourceSets.main {
+	kotlin.srcDir(generateContracts)
 }
 
 kotlin {
@@ -53,6 +91,10 @@ tasks.withType<Test> {
 	useJUnitPlatform()
 	// MockK attaches a Java agent at runtime.
 	jvmArgs("-XX:+EnableDynamicAgentLoading")
+
+	// Contract tests validate messages against the JSON Schemas of contracts/.
+	inputs.dir(contractSchemas).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("contractSchemas")
+	systemProperty("contracts.schemas.dir", contractSchemas.asFile.absolutePath)
 
 	// Testcontainers with Colima: when DOCKER_HOST is not set, point to the Colima socket
 	// (if present) and mount the Docker socket as seen from inside the Colima VM.

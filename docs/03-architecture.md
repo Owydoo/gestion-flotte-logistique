@@ -142,9 +142,9 @@ La **clé Kafka** est l'identifiant de l'entité concernée (camion ou commande)
 
 - Le dossier `contracts/` est la **source de vérité** : un fichier **AsyncAPI** (YAML) décrit les topics et les messages, et les données sont décrites en **JSON Schema**.
 - Le code est **généré** depuis les schémas :
-  - côté Python, des modèles Pydantic avec `datamodel-code-generator` ;
-  - côté Kotlin, des data classes avec un plugin Gradle de génération depuis JSON Schema.
-- Des **tests de contrat**, des deux côtés, vérifient que les messages réellement produits respectent les schémas.
+  - côté Python, des modèles Pydantic avec `datamodel-code-generator` (code commité, régénéré par `uv run datamodel-codegen`) ;
+  - côté Kotlin, des data classes avec le plugin Gradle `json-kotlin-gradle` (code généré pendant le build, dans `build/`), utilisées uniquement par les adaptateurs Kafka.
+- Des **tests de contrat**, des deux côtés, vérifient que les messages réellement produits respectent les schémas (`jsonschema` en Python, `com.networknt:json-schema-validator` en Kotlin).
 
 ### Topics (provisoire)
 

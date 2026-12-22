@@ -25,7 +25,7 @@ def publish_position(producer: Producer, position: TruckPosition) -> None:
     message = truck_position_reported(position, simulated_time=datetime.now(UTC))
     producer.produce(POSITIONS_TOPIC, key=position.truck_id.encode("utf-8"), value=encode(message))
     producer.poll(0)  # Serves delivery callbacks without blocking.
-    log.debug("Published %s for %s at %.5f, %.5f", message["id"], position.truck_id, position.latitude, position.longitude)
+    log.debug("Published %s for %s at %.5f, %.5f", message.id, position.truck_id, position.latitude, position.longitude)
 
 
 def main() -> None:

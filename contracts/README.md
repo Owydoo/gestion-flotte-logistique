@@ -5,6 +5,8 @@ Source de vérité des messages échangés entre le simulateur et le back-end.
 - `asyncapi.yaml` : topics (canaux) et messages.
 - `schemas/envelope.v1.schema.json` : enveloppe commune (`type`, `version`, `id`, `simulatedTime`, `data`).
 - `schemas/truck-position-reported.v1.schema.json` : `TruckPositionReported` (« PositionSignalée » dans l'Event Storming).
+  Il respecte l'enveloppe, mais en reprend les champs un à un (`$ref` vers `envelope.v1.schema.json#/properties/...`)
+  plutôt qu'avec un `allOf` : les générateurs produisent ainsi une classe simple de chaque côté.
 
 | Topic | Message | Clé |
 |---|---|---|
@@ -22,6 +24,23 @@ Exemple de message :
 }
 ```
 
-Pour l'instant, les modèles sont écrits à la main de chaque côté :
-`TruckPositionReportedMessage` (Kotlin) et `simulator/src/simulator/messages.py` (Python).
-La génération de code depuis ces schémas viendra dans un ticket suivant.
+## Code généré
+
+Aucun modèle de message n'est écrit à la main : on modifie les schémas, puis on régénère.
+
+| Côté | Outil | Code généré | Régénération |
+|---|---|---|---|
+| Python (simulateur) | `datamodel-code-generator` (modèles Pydantic v2) | `simulator/src/simulator/generated/`, **commité** | `cd simulator && uv run datamodel-codegen` |
+| Kotlin (back-end) | plugin Gradle `json-kotlin-gradle` (data classes) | `backend/build/generated-sources/kotlin/`, **non commité**, package `com.fleetlogistics.contracts` | automatique à chaque build Gradle (tâche `generate`) |
+
+- Côté Python, les options de génération sont dans `[tool.datamodel-codegen]` de `simulator/pyproject.toml`.
+  Le test `tests/test_generated_models.py` régénère dans un dossier temporaire et échoue si le code commité n'est plus à jour.
+- Côté Kotlin, seuls les adaptateurs Kafka peuvent utiliser les classes générées (règle ArchUnit).
+
+## Tests de contrat
+
+- Python : `simulator/tests/test_messages.py` valide les octets réellement envoyés à Kafka contre l'enveloppe et le schéma du message (`jsonschema`).
+- Kotlin : `TruckPositionContractTest` valide un message sérialisé contre les mêmes schémas (`com.networknt:json-schema-validator`)
+  et vérifie que le consommateur l'accepte.
+
+Rendre un champ obligatoire dans un schéma sans mettre à jour le code fait échouer les tests Python et la compilation des tests Kotlin.

@@ -12,4 +12,7 @@ uv run simulator                 # Kafka sur localhost:9092
 uv run simulator --interval 2    # autre intervalle, en secondes
 uv run simulator --speed 500     # autre vitesse, en km/h (pratique pour voir le camion bouger de loin)
 uv run pytest                    # tests
+uv run datamodel-codegen         # régénère src/simulator/generated/ depuis contracts/schemas (à commiter)
 ```
+
+Les modèles de messages (`src/simulator/generated/`) sont générés depuis `contracts/schemas` : ne pas les modifier à la main.

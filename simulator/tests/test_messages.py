@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import jsonschema
+import pytest
+from pydantic import ValidationError
 from referencing import Registry, Resource
 
 from simulator.messages import TruckPosition, encode, truck_position_reported
@@ -15,45 +17,50 @@ def load_schema(name: str) -> dict:
     return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
 
 
-def validator() -> jsonschema.Validator:
-    envelope = load_schema("envelope.v1.schema.json")
-    position = load_schema("truck-position-reported.v1.schema.json")
-    registry = Registry().with_resources(
-        [(schema["$id"], Resource.from_contents(schema)) for schema in (envelope, position)]
-    )
+def validator(name: str = "truck-position-reported.v1.schema.json") -> jsonschema.Validator:
+    schemas = [load_schema(path.name) for path in SCHEMAS.glob("*.schema.json")]
+    registry = Registry().with_resources([(schema["$id"], Resource.from_contents(schema)) for schema in schemas])
     return jsonschema.Draft7Validator(
-        position, registry=registry, format_checker=jsonschema.Draft7Validator.FORMAT_CHECKER
+        load_schema(name), registry=registry, format_checker=jsonschema.Draft7Validator.FORMAT_CHECKER
     )
 
 
 LYON = TruckPosition(truck_id="truck-001", latitude=45.7578, longitude=4.832)
 
 
-def test_builds_the_envelope_and_data():
+def test_encodes_the_envelope_and_data():
     message_id = uuid.UUID("6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a01")
     moment = datetime(2026, 12, 22, 10, 0, 0, tzinfo=UTC)
 
     message = truck_position_reported(LYON, simulated_time=moment, message_id=message_id)
 
-    assert message == {
+    assert json.loads(encode(message)) == {
         "type": "TruckPositionReported",
         "version": 1,
         "id": "6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a01",
-        "simulatedTime": "2026-12-22T10:00:00.000Z",
+        "simulatedTime": "2026-12-22T10:00:00Z",
         "data": {"truckId": "truck-001", "latitude": 45.7578, "longitude": 4.832},
     }
 
 
-def test_message_conforms_to_the_contract():
+def test_produced_message_conforms_to_the_contract():
+    """Contract test: the bytes sent to Kafka validate against contracts/schemas."""
     message = json.loads(encode(truck_position_reported(LYON, simulated_time=datetime.now(UTC))))
 
+    validator("envelope.v1.schema.json").validate(message)
     validator().validate(message)
 
 
+def test_generated_model_rejects_an_invalid_position():
+    with pytest.raises(ValidationError):
+        truck_position_reported(
+            TruckPosition(truck_id="truck-001", latitude=123.0, longitude=4.832),
+            simulated_time=datetime.now(UTC),
+        )
+
+
 def test_contract_rejects_an_invalid_position():
-    message = truck_position_reported(
-        TruckPosition(truck_id="truck-001", latitude=123.0, longitude=4.832),
-        simulated_time=datetime.now(UTC),
-    )
+    message = json.loads(encode(truck_position_reported(LYON, simulated_time=datetime.now(UTC))))
+    message["data"]["latitude"] = 123.0
 
     assert not validator().is_valid(message)

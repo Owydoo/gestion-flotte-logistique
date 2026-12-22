@@ -173,7 +173,9 @@ gestion-flotte-logistique/
 ├── e2e/            # Tests de bout en bout en Python (pytest)
 ├── docs/           # Vision, Event Storming, architecture, maquettes
 │   └── maquettes/  # Maquette HTML statique de l'application mobile
-└── compose.yaml    # Infrastructure locale
+├── compose.yaml          # Infrastructure locale
+├── process-compose.yaml  # Processus du poste de pilotage
+└── justfile              # Commandes du projet
 ```
 
 ## Environnement local
@@ -181,6 +183,24 @@ gestion-flotte-logistique/
 - **Docker Compose** lance l'infrastructure : Kafka (KRaft), PostgreSQL et **Kafka UI** (pour voir les topics et les messages).
 - Le **back-end**, le **simulateur** et l'**application web** tournent directement sur la machine (IDE ou terminal), pour déboguer et recharger rapidement.
 - Plus tard : un profil Compose qui lance tout d'une seule commande, pour les démos.
+
+### Poste de pilotage du développement
+
+Un outil manipulable au clavier pour lancer et surveiller l'ensemble :
+
+- **process-compose** (configuré dans `process-compose.yaml`) lance tous les processus dans le bon ordre : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts, puis le simulateur et l'application web. Son interface terminal permet de naviguer au clavier entre les applications, de lire et filtrer les logs de chacune, et d'en redémarrer une seule.
+- **just** (configuré dans le `justfile`) regroupe les commandes du projet. Liste indicative :
+
+| Commande | Effet |
+|---|---|
+| `just up` | Lance tout dans l'interface process-compose. |
+| `just down` | Arrête les applications et l'infrastructure. |
+| `just kafka` | Ouvre Kafka UI dans le navigateur. |
+| `just tail <topic>` | Suit les messages d'un topic en direct dans le terminal. |
+| `just contracts` | Régénère le code Kotlin et Python depuis `contracts/`. |
+| `just test` / `just e2e` | Lance les tests / les tests de bout en bout. |
+
+- **Surveillance de Kafka** : Kafka UI dans le navigateur pour explorer les topics et les messages, et un outil terminal (par exemple kcat, combiné à `jq`) pour suivre un topic en direct.
 
 ## Tests
 
@@ -227,16 +247,19 @@ Décisions prises le 2026-12-22.
 | 18 | Tests | Domaine, ArchUnit, Testcontainers, contrats, pytest, tests unitaires Angular | Chaque couche est vérifiée au bon niveau. | — |
 | 19 | Tests de bout en bout | Python dans `e2e/`, back-end et échanges de données ; le test joue le simulateur, plus un test de fumée | Importants pour la maintenabilité ; les tests par navigateur sont coûteux à maintenir. | Playwright par le navigateur (reporté) ; vrai simulateur seulement. |
 | 20 | Maquette mobile | HTML statique dans `docs/maquettes/` | Versionnée avec le reste, modifiable sans outil. | Figma ; artefact Claude ; croquis en Markdown. |
+| 21 | Poste de pilotage | process-compose et just | Lancement ordonné, logs par application et redémarrage au clavier, sans code à maintenir. | tmux ; interface terminal faite maison (Textual). |
+| 22 | Surveillance de Kafka | Kafka UI (navigateur) et un outil terminal pour suivre un topic | Le terminal pour le quotidien, le navigateur pour explorer. | Kafka UI seul ; terminal seul. |
 
 ## Questions ouvertes
 
 - **Messages du simulateur** : le simulateur publie-t-il des *commandes* (par exemple `EnregistrerCamion`), que le back-end valide avant d'émettre l'événement, ou directement des *événements* (`CamionEnregistré`) ? À trancher en écrivant les contrats.
 - **Noms des topics** et durée de conservation des positions.
+- **Outil terminal pour Kafka** : kcat, ou une interface terminal plus riche.
 - **Taille de la flotte** par défaut et vitesse de l'horloge par défaut.
 
 ## Prochaines étapes
 
-1. **Squelette de bout en bout** : une première tranche minimale, où un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Elle met en place `contracts/`, `compose.yaml` et les trois applications.
+1. **Squelette de bout en bout** : une première tranche minimale, où un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Elle met en place `contracts/`, `compose.yaml`, le poste de pilotage (`process-compose.yaml`, `justfile`) et les trois applications.
 2. **Workspace Claude** : une fois le squelette en place,
    - enrichir le `CLAUDE.md` (stack, commandes pour lancer et tester chaque partie, règles d'architecture), éventuellement avec un `CLAUDE.md` par sous-dossier ;
    - ajouter un dossier `.claude/` versionné : permissions préautorisées pour les commandes courantes, hooks (formatage, tests), skills ou commandes du projet ;

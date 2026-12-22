@@ -20,6 +20,7 @@ Documentation de référence, à lire avant de travailler :
 - **Web** : Angular (signals), MapLibre GL + OpenFreeMap ; SSE pour le temps réel, REST pour les actions.
 - **Tests de bout en bout** : Python (pytest) dans `e2e/`, sur le back-end et les échanges de données, sans navigateur.
 - **Local** : Docker Compose pour l'infrastructure (Kafka, PostgreSQL, Kafka UI) ; les applications tournent sur la machine.
+- **Poste de pilotage** : process-compose (lancement ordonné, logs par application au clavier) et `just` pour les commandes du projet (`just up`, `just kafka`, `just tail <topic>`…).
 
 Toute nouvelle décision technique est ajoutée au tableau des décisions de `docs/03-architecture.md`.
 

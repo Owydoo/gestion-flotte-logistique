@@ -16,7 +16,7 @@
 
 1. `HorlogeRéglée` : l'horloge simulée démarre, change de vitesse ou se met en pause.
 2. `CamionEnregistré` : un camion (et son conducteur) rejoint la flotte. Pour l'exercice, la flotte est créée par un jeu de données initial.
-3. `CommandeCréée` : l'exploitant a saisi une commande (lieu et heure théoriques de chargement et de livraison).
+3. `CommandeCréée` : le simulateur a généré une commande (lieu et heure théoriques de chargement et de livraison), qui est proposée à l'exploitant.
 4. `CommandeAffectée` : l'exploitant a confié la commande à un camion. La commande devient une mission.
 5. `PositionSignalée` : l'application mobile (ou le simulateur) a envoyé un point GPS. C'est l'événement le plus fréquent.
 6. `ChargementSignalé` : le conducteur a indiqué « chargé ».
@@ -26,8 +26,9 @@
 
 - **RéglerHorloge**, par le développeur, sur l'**Horloge** → `HorlogeRéglée`.
   - Règle : la vitesse est positive ; 0 veut dire pause.
-- **CréerCommande**, par l'exploitant, sur la **Commande** → `CommandeCréée`.
+- **CréerCommande**, par le simulateur, sur la **Commande** → `CommandeCréée`.
   - Règle : l'heure de chargement est avant l'heure de livraison.
+  - Règle : aucune autre commande n'est `à affecter`.
 - **AffecterCommande**, par l'exploitant, sur la **Commande** → `CommandeAffectée`.
   - Règle : la commande n'est pas déjà affectée.
 - **SignalerPosition**, par l'application mobile ou le simulateur, sur le **Camion** → `PositionSignalée`.
@@ -45,6 +46,7 @@
 
 ## Politiques
 
+- Quand `CommandeAffectée`, alors **le simulateur génère la commande suivante**.
 - Quand `CommandeAffectée`, alors **notifier le conducteur** sur l'application mobile.
 - Quand `CommandeAffectée`, `ChargementSignalé` ou `LivraisonSignalée`, alors **recalculer la disponibilité** du camion.
 - Quand `PositionSignalée`, alors **mettre à jour la carte** en temps réel.
@@ -53,7 +55,7 @@
 
 - **Carte de la flotte** (web, exploitant) : pour chaque camion, sa position, son statut (libre ou en mission) et sa disponibilité (heure et lieu).
 - **Détail d'un camion** (web, exploitant) : son conducteur, sa mission en cours et sa disponibilité.
-- **Commandes à affecter** (web, exploitant) : les commandes `à affecter`, avec leur point de chargement sur la carte.
+- **Commande à affecter** (web, exploitant) : la commande `à affecter`, avec son point de chargement sur la carte.
 - **Ma mission** (mobile, conducteur) : la mission en cours, avec les boutons « chargé » et « livré ».
 
 ## Diagramme
@@ -63,6 +65,7 @@ flowchart LR
     EXP([Exploitant]):::actor
     CON([Conducteur]):::actor
     SIM([Application mobile / simulateur]):::actor
+    GEN([Simulateur]):::actor
 
     C1[CréerCommande]:::cmd --> A1[Commande]:::agg --> E1[CommandeCréée]:::evt
     C2[AffecterCommande]:::cmd --> A2[Commande]:::agg --> E2[CommandeAffectée]:::evt
@@ -70,7 +73,7 @@ flowchart LR
     C4[SignalerChargement]:::cmd --> A4[Commande]:::agg --> E4[ChargementSignalé]:::evt
     C5[SignalerLivraison]:::cmd --> A5[Commande]:::agg --> E5[LivraisonSignalée]:::evt
 
-    EXP --> C1
+    GEN --> C1
     EXP --> C2
     SIM --> C3
     CON --> C4
@@ -79,11 +82,13 @@ flowchart LR
     E2 --> P1{{Notifier le conducteur}}:::policy
     E2 & E4 & E5 --> P2{{Recalculer la disponibilité}}:::policy
     E3 --> P3{{Mettre à jour la carte}}:::policy
+    E2 --> P4{{Générer la commande suivante}}:::policy
+    P4 --> C1
 
     P1 --> V4[Ma mission]:::view
     P2 --> V1[Carte de la flotte]:::view
     P3 --> V1
-    E1 --> V3[Commandes à affecter]:::view
+    E1 --> V3[Commande à affecter]:::view
 
     classDef evt fill:#f4a261,stroke:#c0702f,color:#000
     classDef cmd fill:#8ecae6,stroke:#3a86a8,color:#000

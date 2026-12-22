@@ -219,8 +219,8 @@ Une interface terminal, manipulable au clavier, pour lancer et surveiller l'ense
 **process-compose** (configuré dans `process-compose.yaml`) :
 
 - **Lancement ordonné** : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts (contrôles de santé Docker), puis le simulateur et l'application web une fois le back-end prêt (il répond sur `/api/tracking/positions`).
-- **Navigation au clavier** : la liste des processus et leur état (en cours, prêt, en erreur, arrêté) s'affiche à gauche ; on se déplace avec les flèches.
-- **Logs** : les logs du processus sélectionné s'affichent à droite, avec défilement, suivi automatique et plein écran.
+- **Navigation au clavier** : la liste des processus et leur état (en cours, prêt, en erreur, arrêté, désactivé) s'affiche en haut ; on se déplace avec les flèches.
+- **Logs** : les logs du processus sélectionné s'affichent en dessous de la liste, avec recherche (`Ctrl+F`), suivi automatique et plein écran.
 - **Pilotage** : démarrer, arrêter ou redémarrer un processus seul (par exemple, le back-end après une modification).
 - **Arrêt** : quitter l'interface ou `just down` arrête les applications, puis l'infrastructure (`docker compose down`, les volumes sont gardés).
 - L'API de process-compose écoute sur le port 8090 (`.pc_env`), car son port par défaut, 8080, est celui du back-end.

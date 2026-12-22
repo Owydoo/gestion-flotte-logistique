@@ -99,9 +99,9 @@ Tout se pilote depuis le terminal : `just` pour les commandes, l'interface de pr
 | `just kafka` | Ouvre Kafka UI. |
 | `just contracts` | Régénère le code des messages depuis `contracts/`. |
 
-Dans l'interface, `↑`/`↓` choisit un processus et affiche ses logs, `Ctrl+R` le redémarre, `F7` lance un processus à la demande (`tail-positions`, `kafka-ui`, `tests`, `e2e-tests`, `contracts`), `F10` quitte.
+Dans l'interface, `↑`/`↓` choisit un processus et affiche ses logs, `Ctrl+F` cherche dans les logs, `Ctrl+R` redémarre le processus, `F7` lance un processus à la demande (`tail-positions`, `kafka-ui`, `tests`, `e2e-tests`, `contracts`), `F10` quitte.
 
-<!-- Capture de l'interface process-compose : docs/images/process-compose.png (à ajouter) -->
+![Interface process-compose : les processus et leur état en haut, les logs du back-end en bas](docs/images/process-compose.png)
 
 Kafka UI montre les messages publiés par le simulateur :
 

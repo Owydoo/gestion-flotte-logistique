@@ -45,9 +45,9 @@ Available recipes:
 
 ## L'interface process-compose
 
-`just up` ouvre l'interface. À gauche, la liste des processus et leur état ; à droite, les logs du processus sélectionné.
+`just up` ouvre l'interface. En haut, la liste des processus avec leur état (`Running`, `Disabled` pour les processus à la demande), leur santé (`Ready`), leur mémoire et leur CPU ; en bas, les logs du processus sélectionné ; tout en bas, la barre des raccourcis.
 
-<!-- Capture de l'interface : docs/images/process-compose.png (à ajouter) -->
+![Interface process-compose : les processus et leur état en haut, les logs du back-end en bas](../images/process-compose.png)
 
 ### Les processus
 
@@ -74,18 +74,26 @@ Les processus à la demande appellent les recettes du `justfile` : chaque comman
 
 ### Raccourcis clavier
 
-Raccourcis de process-compose 1.130 (la barre du bas de l'interface les rappelle) :
+Raccourcis de process-compose 1.130, tels que les affiche la barre du bas de l'interface :
 
 | Touche | Action |
 |---|---|
-| `↑` / `↓` | Choisir un processus ; ses logs s'affichent à droite. |
+| `↑` / `↓` | Choisir un processus ; ses logs s'affichent en bas. |
+| `F1` | Afficher tous les raccourcis. |
+| **Processus** | |
 | `F7` | Démarrer le processus sélectionné (processus à la demande, ou processus arrêté). |
 | `F9` | Arrêter le processus sélectionné. |
 | `Ctrl+R` | Redémarrer le processus sélectionné, par exemple le back-end après une modification du code. |
+| `F3` | Informations sur le processus (commande, dossier, variables). |
+| `F8` | Agrandir la liste des processus. |
+| `F2` | Lancer plusieurs instances du processus (*scale*) ; inutile ici. |
+| **Logs** | |
 | `F4` | Logs en plein écran ou en demi-écran. |
-| `F5` | Suivi automatique des logs (activé ou non). |
-| `F6` | Retour à la ligne dans les logs. |
-| `:` | Palette de commandes. |
+| `F5` | Suspendre ou reprendre le suivi automatique des logs. |
+| `F6` | Retour à la ligne dans les logs (activé ou non). |
+| `Ctrl+F` | Chercher dans les logs. |
+| `Ctrl+S` | Mode sélection, pour copier du texte des logs. |
+| **Quitter** | |
 | `F10` | Tout arrêter et quitter (l'infrastructure est arrêtée par `docker compose down`). |
 
 ### Piloter depuis un autre terminal

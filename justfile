@@ -34,6 +34,10 @@ test:
     cd simulator && uv run pytest
     cd web && npm test -- --watch=false
 
+# Run the end-to-end tests against the running environment (`just up`); extra arguments go to pytest
+e2e *pytest_args:
+    cd e2e && uv run pytest {{ pytest_args }}
+
 # Regenerate the Python (simulator) and Kotlin (backend) code from contracts/
 contracts:
     cd simulator && uv run datamodel-codegen

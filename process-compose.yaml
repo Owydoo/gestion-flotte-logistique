@@ -104,6 +104,13 @@ processes:
     availability:
       restart: "no"
 
+  e2e-tests:
+    description: Run the end-to-end tests (e2e/) against the running environment
+    command: just e2e
+    disabled: true
+    availability:
+      restart: "no"
+
   contracts:
     description: Regenerate the Python and Kotlin code from contracts/
     command: just contracts

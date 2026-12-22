@@ -49,6 +49,7 @@ D'autres processus se lancent à la demande depuis l'interface (sélectionner, p
 | `tail-positions` | Affiche en direct les messages du topic `tracking.positions` (kcat et jq). |
 | `kafka-ui` | Ouvre Kafka UI dans le navigateur. |
 | `tests` | Lance les tests du back-end, du simulateur et de l'application web. |
+| `e2e-tests` | Lance les tests de bout en bout sur l'environnement en cours. |
 | `contracts` | Régénère le code Python et Kotlin depuis `contracts/`. |
 
 Raccourcis utiles de process-compose (version 1.130, rappelés en bas de l'interface) :
@@ -77,7 +78,8 @@ back-end. Elle permet de piloter l'ensemble depuis un autre terminal, par exempl
 | `just down` | Arrête les applications et l'infrastructure (les données PostgreSQL sont gardées). |
 | `just kafka` | Ouvre Kafka UI (<http://localhost:8081>) dans le navigateur. |
 | `just tail [topic]` | Suit un topic en direct sans l'interface (par défaut `tracking.positions`) ; les arguments suivants vont à kcat, par exemple `just tail tracking.positions -c 5`. |
-| `just test` | Lance tous les tests. |
+| `just test` | Lance tous les tests (sauf ceux de bout en bout). |
+| `just e2e` | Lance les tests de bout en bout sur l'environnement en cours ; les arguments suivants vont à pytest, par exemple `just e2e -v`. |
 | `just contracts` | Régénère le code des contrats. |
 
 Vérifier que la position arrive : `curl http://localhost:8080/api/tracking/positions`.
@@ -97,6 +99,21 @@ cd web && npm test -- --watch=false    # tests unitaires Angular (Vitest)
 Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe,
 la tâche Gradle `test` définit elle-même `DOCKER_HOST` et `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
 Avec un autre Docker, définir ces variables soi-même si besoin.
+
+### Tests de bout en bout
+
+Les tests de [`e2e/`](e2e/README.md) (pytest, sans navigateur) vérifient le back-end et les échanges de données en
+boîte noire, **sur l'environnement en cours** : ils ne font pas partie de `just test`. Pour les lancer :
+
+1. lancer l'environnement avec `just up` (au moins `infrastructure` et `backend` prêts) ;
+2. dans un autre terminal, `just e2e` (ou `just e2e -v` pour le détail), ou, dans l'interface process-compose,
+   sélectionner `e2e-tests` puis `F7` (résultat dans le panneau des logs).
+
+Les tests publient eux-mêmes des `TruckPositionReported` dans Kafka (camions `e2e-<uuid>`, un par test) et vérifient
+qu'elles ressortent par l'API REST et par le flux SSE ; un test de fumée lance aussi le vrai simulateur quelques
+secondes, pour un camion à lui, à côté de celui de `just up`. Si le back-end ou Kafka ne répond pas, `just e2e`
+s'arrête en quelques secondes avec un message qui dit quoi lancer. Autre environnement : variables
+`E2E_BACKEND_URL` (par défaut `http://localhost:8080`) et `E2E_KAFKA_BOOTSTRAP_SERVERS` (par défaut `localhost:9092`).
 
 ## Régénérer le code des contrats
 

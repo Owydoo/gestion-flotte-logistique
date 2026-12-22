@@ -234,7 +234,7 @@ Les processus sont de deux sortes :
 | Suivre un topic | `tail-positions` (positions ; un processus par topic à venir : commandes, flotte, horloge) | À la demande | Affiche en direct les messages du topic dans le panneau des logs, avec kcat et `jq`. |
 | Ouvrir Kafka UI | `kafka-ui` | À la demande | Ouvre l'interface web de Kafka dans le navigateur, pour explorer les topics et les messages. |
 | Tests | `tests` | À la demande | Lance les tests et affiche le résultat dans le panneau des logs. |
-| Tests de bout en bout | (à venir) | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
+| Tests de bout en bout | `e2e-tests` | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
 | Régénérer les contrats | `contracts` | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
 
 Les processus à la demande appellent les recettes du `justfile` : une seule définition de chaque commande.
@@ -266,6 +266,13 @@ Les **tests de bout en bout** traitent le système comme une boîte noire. Ils i
 
 - **Scénarios** : le test joue lui-même le simulateur (commandes, positions, « chargé », « livré »), avec des horaires précis. Les scénarios sont déterministes, rapides, et couvrent les cas limites.
 - **Test de fumée** : il lance le vrai simulateur quelques secondes et vérifie que l'ensemble tourne.
+
+En pratique :
+
+- `e2e/` est un projet `uv` qui dépend du paquet `simulator` (dépendance de chemin) pour réutiliser ses modèles générés depuis `contracts/` : ils ne sont générés qu'une fois, par `just contracts`.
+- Les tests visent l'environnement en cours (`just up`), configurable par `E2E_BACKEND_URL` et `E2E_KAFKA_BOOTSTRAP_SERVERS`. Si le back-end ou Kafka ne répond pas, la session s'arrête aussitôt en échec, avec un message clair : `just e2e` est lancé exprès sur un environnement en cours.
+- Chaque test utilise son propre camion (`e2e-<uuid>`), d'où des tests indépendants entre eux et du simulateur de `just up`. Le test de fumée lance le simulateur avec `--truck-id` pour la même raison.
+- `just e2e` (et le processus `e2e-tests`) les lance ; `just test` ne les lance pas, car ils demandent l'environnement en cours.
 
 Les tests de bout en bout passant par le navigateur sont dans les [évolutions envisagées](01-vision.md#évolutions-techniques-envisagées).
 

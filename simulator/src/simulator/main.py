@@ -28,12 +28,18 @@ def publish_position(producer: Producer, position: TruckPosition) -> None:
     log.debug("Published %s for %s at %.5f, %.5f", message.id, position.truck_id, position.latitude, position.longitude)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bootstrap-servers", default="localhost:9092")
     parser.add_argument("--interval", type=float, default=DRIVING_INTERVAL_SECONDS, help="seconds between two positions")
     parser.add_argument("--speed", type=float, default=DRIVING_SPEED_KMH, help="speed of the truck, in km/h")
-    args = parser.parse_args()
+    parser.add_argument("--truck-id", default=TRUCK_ID, help="identifier of the simulated truck (also the Kafka key)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    truck_id = args.truck_id
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     producer = Producer({"bootstrap.servers": args.bootstrap_servers, "client.id": "simulator"})
@@ -45,7 +51,7 @@ def main() -> None:
     trip = RoundTrip(StraightLineRouteCalculator().route(LYON, GRENOBLE), speed_kmh=args.speed)
     log.info(
         "%s drives between %s and %s (%.0f km) at %.0f km/h; position every %.1f s to %s",
-        TRUCK_ID, LYON.name, GRENOBLE.name, trip.route.length_km, args.speed, args.interval, POSITIONS_TOPIC,
+        truck_id, LYON.name, GRENOBLE.name, trip.route.length_km, args.speed, args.interval, POSITIONS_TOPIC,
     )
 
     # Real time, no simulated clock yet. Ticks are scheduled from the start so that they do not drift.
@@ -53,10 +59,10 @@ def main() -> None:
     published = 0
     while not stop.is_set():
         point = trip.position_after(time.monotonic() - started)
-        publish_position(producer, TruckPosition(TRUCK_ID, point.latitude, point.longitude))
+        publish_position(producer, TruckPosition(truck_id, point.latitude, point.longitude))
         published += 1
         if published % 60 == 0:
-            log.info("%s at %.5f, %.5f (%d positions published)", TRUCK_ID, point.latitude, point.longitude, published)
+            log.info("%s at %.5f, %.5f (%d positions published)", truck_id, point.latitude, point.longitude, published)
         stop.wait(max(0.0, started + published * args.interval - time.monotonic()))
     producer.flush(10)
     log.info("Simulator stopped")

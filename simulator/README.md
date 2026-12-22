@@ -11,6 +11,7 @@ Le calcul du trajet est caché derrière les interfaces `Route` et `RouteCalcula
 uv run simulator                 # Kafka sur localhost:9092
 uv run simulator --interval 2    # autre intervalle, en secondes
 uv run simulator --speed 500     # autre vitesse, en km/h (pratique pour voir le camion bouger de loin)
+uv run simulator --truck-id t-2  # autre identifiant de camion (par défaut truck-001)
 uv run pytest                    # tests
 uv run datamodel-codegen         # régénère src/simulator/generated/ depuis contracts/schemas (à commiter)
 ```

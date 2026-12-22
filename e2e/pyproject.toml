@@ -1,0 +1,29 @@
+[project]
+name = "e2e"
+version = "0.1.0"
+description = "Tests de bout en bout du back-end et des échanges de données, sur l'environnement en cours."
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = []
+
+# Only tests here: nothing to build or install.
+[tool.uv]
+package = false
+
+# The message models generated from contracts/ live in the simulator package (simulator.generated):
+# imported from there, so that they are generated once, by `just contracts`.
+[tool.uv.sources]
+simulator = { path = "../simulator", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[dependency-groups]
+dev = [
+    "confluent-kafka>=2.16.2",
+    "httpx>=0.29.0",
+    "httpx-sse>=0.4.3",
+    "pytest>=9.2.0",
+    "simulator",
+]

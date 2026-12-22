@@ -18,58 +18,106 @@ en temps réel (flux SSE) ; l'application web déplace le camion sur la carte sa
 - Docker (ici avec Colima) et Docker Compose ;
 - JDK 25 (par exemple `brew install openjdk@25`) ;
 - [uv](https://docs.astral.sh/uv/) (il installe lui-même Python 3.15) ;
-- Node.js 24 et npm.
+- Node.js 24 et npm ;
+- [just](https://just.systems/) (commandes du projet), [process-compose](https://f1bonacc1.github.io/process-compose/)
+  (poste de pilotage), [kcat](https://github.com/edenhill/kcat) et [jq](https://jqlang.org/) (suivre un topic Kafka) :
+  `brew install just f1bonacc1/tap/process-compose kcat jq`.
 
-## Lancer l'ensemble à la main
+**JDK 25** : le back-end est lancé avec le `JAVA_HOME` du shell s'il est défini, sinon avec le chemin Homebrew
+`/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home` (valeur par défaut écrite dans le `justfile` et dans
+`process-compose.yaml`). Si le JDK 25 est ailleurs, ou si le `JAVA_HOME` du shell pointe vers un autre JDK :
+`JAVA_HOME=/chemin/vers/jdk-25 just up`.
 
-Dans quatre terminaux, depuis la racine du dépôt :
+## Lancer le projet
 
 ```bash
-# 1. Infrastructure : Kafka (KRaft) sur localhost:9092, PostgreSQL sur localhost:5432 (base, utilisateur et mot de passe : fleet)
-docker compose up -d --wait
-
-# 2. Back-end (Spring Boot) sur http://localhost:8080
-cd backend
-export JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home   # si le JDK par défaut n'est pas le 25
-./gradlew bootRun
-
-# 3. Simulateur : truck-001 roule entre Lyon et Grenoble à 70 km/h et publie sa position toutes les secondes
-cd simulator
-uv run simulator
-
-# 4. Application web sur http://localhost:4200
-cd web
-npm install
-npm start
+just up
 ```
+
+`just up` ouvre l'interface terminal de process-compose et lance, dans l'ordre :
+
+1. `infrastructure` : Docker Compose démarre Kafka (KRaft, `localhost:9092`), PostgreSQL (`localhost:5432`, base,
+   utilisateur et mot de passe : `fleet`) et Kafka UI (<http://localhost:8081>) ;
+2. `backend` : le back-end Spring Boot sur <http://localhost:8080>, une fois Kafka et PostgreSQL prêts ;
+3. `simulator` et `web` : le simulateur (truck-001 roule entre Lyon et Grenoble et publie sa position toutes les
+   secondes) et l'application web sur <http://localhost:4200>, une fois le back-end prêt.
+
+D'autres processus se lancent à la demande depuis l'interface (sélectionner, puis `F7`) :
+
+| Processus | Effet |
+|---|---|
+| `tail-positions` | Affiche en direct les messages du topic `tracking.positions` (kcat et jq). |
+| `kafka-ui` | Ouvre Kafka UI dans le navigateur. |
+| `tests` | Lance les tests du back-end, du simulateur et de l'application web. |
+| `contracts` | Régénère le code Python et Kotlin depuis `contracts/`. |
+
+Raccourcis utiles de process-compose (version 1.130, rappelés en bas de l'interface) :
+
+| Touche | Action |
+|---|---|
+| `↑` / `↓` | Choisir un processus ; ses logs s'affichent à droite. |
+| `F7` / `F9` | Démarrer / arrêter le processus sélectionné. |
+| `Ctrl+R` | Redémarrer le processus sélectionné (par exemple le back-end après une modification). |
+| `F4` | Logs en plein écran ou en demi-écran. |
+| `F5` / `F6` | Suivi automatique des logs / retour à la ligne. |
+| `:` | Palette de commandes. |
+| `F10` | Tout arrêter et quitter (l'infrastructure est arrêtée par `docker compose down`). |
+
+L'API de process-compose écoute sur le port 8090 (réglé dans `.pc_env`), car son port par défaut, 8080, est celui du
+back-end. Elle permet de piloter l'ensemble depuis un autre terminal, par exemple
+`process-compose process restart backend` ou `process-compose process logs backend`.
+
+## Commandes du projet
+
+`just` seul liste les commandes :
+
+| Commande | Effet |
+|---|---|
+| `just up` | Ouvre l'interface process-compose et lance tout. |
+| `just down` | Arrête les applications et l'infrastructure (les données PostgreSQL sont gardées). |
+| `just kafka` | Ouvre Kafka UI (<http://localhost:8081>) dans le navigateur. |
+| `just tail [topic]` | Suit un topic en direct sans l'interface (par défaut `tracking.positions`) ; les arguments suivants vont à kcat, par exemple `just tail tracking.positions -c 5`. |
+| `just test` | Lance tous les tests. |
+| `just contracts` | Régénère le code des contrats. |
 
 Vérifier que la position arrive : `curl http://localhost:8080/api/tracking/positions`.
 Suivre le flux temps réel : `curl -N http://localhost:8080/api/tracking/positions/stream`
 (un événement `positions` environ chaque seconde, avec les camions qui ont bougé).
 
-Tout arrêter : `Ctrl+C` dans les terminaux du back-end, du simulateur et de l'application web, puis `docker compose down`
-(ajouter `-v` pour effacer aussi les données PostgreSQL).
+## Tests
 
-## Lancer les tests
+`just test` lance, dans l'ordre :
 
 ```bash
-cd backend && ./gradlew build          # domaine (JUnit 5, MockK), ArchUnit, intégration (Testcontainers : Docker doit tourner)
+cd backend && ./gradlew check          # domaine (JUnit 5, MockK), ArchUnit, intégration (Testcontainers : Docker doit tourner)
 cd simulator && uv run pytest          # trajets et déplacement, messages conformes aux JSON Schema de contracts/, code généré à jour
 cd web && npm test -- --watch=false    # tests unitaires Angular (Vitest)
 ```
 
+Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe,
+la tâche Gradle `test` définit elle-même `DOCKER_HOST` et `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+Avec un autre Docker, définir ces variables soi-même si besoin.
+
 ## Régénérer le code des contrats
 
-Les modèles de messages sont générés depuis les JSON Schema de [`contracts/`](contracts/README.md) :
+Les modèles de messages sont générés depuis les JSON Schema de [`contracts/`](contracts/README.md). `just contracts` lance :
 
 ```bash
 cd simulator && uv run datamodel-codegen   # modèles Pydantic du simulateur (code commité : commiter le résultat)
 cd backend && ./gradlew generate           # data classes Kotlin (dans build/, aussi faites à chaque build)
 ```
 
-Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe,
-la tâche Gradle `test` définit elle-même `DOCKER_HOST` et `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
-Avec un autre Docker, définir ces variables soi-même si besoin.
+## Annexe : lancer à la main, sans process-compose
+
+```bash
+docker compose up -d --wait                       # infrastructure
+cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home ./gradlew bootRun
+cd simulator && uv run simulator
+cd web && npm install && npm start
+```
+
+Chaque application dans son terminal ; `Ctrl+C` pour l'arrêter, puis `docker compose down`
+(ajouter `-v` pour effacer aussi les données PostgreSQL).
 
 ## Démarrer une session Claude
 

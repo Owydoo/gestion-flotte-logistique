@@ -1,0 +1,3 @@
+# Environment of process-compose itself (versioned, not secrets).
+# Its API server listens on 8090 because its default port, 8080, is the backend one.
+PC_PORT_NUM=8090

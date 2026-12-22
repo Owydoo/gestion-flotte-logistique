@@ -1,0 +1,112 @@
+# Development cockpit: `just up` opens this in the process-compose TUI.
+# Automatic processes start in order: infrastructure -> backend -> simulator and web.
+# On-demand processes (disabled: true) are started from the TUI (F7) and never block shutdown.
+# The API server port of process-compose (8090, not its default 8080 used by the backend) is set in .pc_env.
+version: "0.5"
+
+ordered_shutdown: true
+
+environment:
+  # The backend needs JDK 25: the JAVA_HOME of the shell wins, otherwise the Homebrew openjdk@25 path.
+  # Keep this default in sync with the justfile.
+  - "JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home}"
+
+processes:
+  # --- Automatic -----------------------------------------------------------
+
+  infrastructure:
+    description: Kafka, PostgreSQL and Kafka UI (Docker Compose)
+    command: docker compose up --no-color
+    readiness_probe:
+      exec:
+        # Ready when both Kafka and PostgreSQL report a healthy Docker healthcheck.
+        # (JSON format rather than a Go template: process-compose would render {{ }} itself.)
+        command: test "$(docker compose ps kafka postgres --format json | grep -c '"Health":"healthy"')" -eq 2
+      initial_delay_seconds: 2
+      period_seconds: 2
+      timeout_seconds: 10
+      failure_threshold: 90
+    shutdown:
+      command: docker compose down
+      timeout_seconds: 60
+    availability:
+      restart: "no"
+
+  backend:
+    description: Spring Boot backend on http://localhost:8080
+    working_dir: backend
+    command: ./gradlew bootRun --console=plain
+    depends_on:
+      infrastructure:
+        condition: process_healthy
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: 8080
+        path: /api/tracking/positions
+      initial_delay_seconds: 5
+      period_seconds: 2
+      timeout_seconds: 2
+      # Leaves up to 5 minutes for the first compilation.
+      failure_threshold: 150
+    availability:
+      restart: "no"
+
+  simulator:
+    description: Simulated truck publishing its position to Kafka
+    working_dir: simulator
+    command: uv run simulator
+    depends_on:
+      backend:
+        condition: process_healthy
+    availability:
+      restart: "no"
+
+  web:
+    description: Angular dev server on http://localhost:4200
+    working_dir: web
+    command: npm install --no-audit --no-fund && npm start
+    depends_on:
+      backend:
+        condition: process_healthy
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: 4200
+        path: /
+      initial_delay_seconds: 5
+      period_seconds: 2
+      timeout_seconds: 2
+      failure_threshold: 150
+    availability:
+      restart: "no"
+
+  # --- On demand (start with F7) -------------------------------------------
+
+  tail-positions:
+    description: Follow the tracking.positions topic live (kcat + jq)
+    command: just tail tracking.positions
+    disabled: true
+    availability:
+      restart: "no"
+
+  kafka-ui:
+    description: Open Kafka UI in the browser (http://localhost:8081)
+    command: just kafka
+    disabled: true
+    availability:
+      restart: "no"
+
+  tests:
+    description: Run all tests (backend, simulator, web)
+    command: just test
+    disabled: true
+    availability:
+      restart: "no"
+
+  contracts:
+    description: Regenerate the Python and Kotlin code from contracts/
+    command: just contracts
+    disabled: true
+    availability:
+      restart: "no"

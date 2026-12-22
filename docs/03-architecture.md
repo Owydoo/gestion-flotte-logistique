@@ -64,6 +64,8 @@ Versions retenues à l'initialisation du projet (2026-12-22), les dernières sta
 | Node.js / npm | 24.24 / 11.21 |
 | Kafka (image `apache/kafka`) | 4.4.0 |
 | PostgreSQL (image `postgres`) | 18 |
+| Kafka UI (image `ghcr.io/kafbat/kafka-ui`) | 1.5.1 |
+| process-compose / just | 1.130.0 / 1.60.0 |
 
 ## Back-end
 
@@ -203,7 +205,8 @@ gestion-flotte-logistique/
 
 ## Environnement local
 
-- **Docker Compose** lance l'infrastructure : Kafka (KRaft), PostgreSQL et **Kafka UI** (pour voir les topics et les messages).
+- **Docker Compose** lance l'infrastructure : Kafka (KRaft), PostgreSQL et **Kafka UI** (pour voir les topics et les messages), sur <http://localhost:8081>.
+  Kafka a deux listeners : `localhost:9092` pour les applications de la machine, `kafka:29092` pour les conteneurs du réseau Compose (Kafka UI).
 - Le **back-end**, le **simulateur** et l'**application web** tournent directement sur la machine (IDE ou terminal), pour déboguer et recharger rapidement.
 - Plus tard : un profil Compose qui lance tout d'une seule commande, pour les démos.
 
@@ -213,24 +216,28 @@ Une interface terminal, manipulable au clavier, pour lancer et surveiller l'ense
 
 **process-compose** (configuré dans `process-compose.yaml`) :
 
-- **Lancement ordonné** : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts, puis le simulateur et l'application web.
+- **Lancement ordonné** : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts (contrôles de santé Docker), puis le simulateur et l'application web une fois le back-end prêt (il répond sur `/api/tracking/positions`).
 - **Navigation au clavier** : la liste des processus et leur état (en cours, prêt, en erreur, arrêté) s'affiche à gauche ; on se déplace avec les flèches.
 - **Logs** : les logs du processus sélectionné s'affichent à droite, avec recherche, défilement et plein écran.
 - **Pilotage** : démarrer, arrêter ou redémarrer un processus seul (par exemple, le back-end après une modification).
+- **Arrêt** : quitter l'interface ou `just down` arrête les applications, puis l'infrastructure (`docker compose down`, les volumes sont gardés).
+- L'API de process-compose écoute sur le port 8090 (`.pc_env`), car son port par défaut, 8080, est celui du back-end.
 
 Les processus sont de deux sortes :
 
-| Processus | Démarrage | Rôle |
-|---|---|---|
-| Infrastructure (Kafka, PostgreSQL, Kafka UI) | Automatique | Lancée par Docker Compose. |
-| Back-end | Automatique, après l'infrastructure | Application Spring Boot. |
-| Simulateur | Automatique, après le back-end | Application Python. |
-| Application web | Automatique | Serveur de développement Angular. |
-| Suivre un topic (positions, commandes, flotte, horloge) | À la demande | Affiche en direct les messages du topic dans le panneau des logs (par exemple avec kcat et `jq`). |
-| Ouvrir Kafka UI | À la demande | Ouvre l'interface web de Kafka dans le navigateur, pour explorer les topics et les messages. |
-| Tests | À la demande | Lance les tests et affiche le résultat dans le panneau des logs. |
-| Tests de bout en bout | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
-| Régénérer les contrats | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
+| Processus | Nom dans process-compose | Démarrage | Rôle |
+|---|---|---|---|
+| Infrastructure (Kafka, PostgreSQL, Kafka UI) | `infrastructure` | Automatique | Lancée par Docker Compose. |
+| Back-end | `backend` | Automatique, après l'infrastructure | Application Spring Boot. |
+| Simulateur | `simulator` | Automatique, après le back-end | Application Python. |
+| Application web | `web` | Automatique, après le back-end | Serveur de développement Angular. |
+| Suivre un topic | `tail-positions` (positions ; un processus par topic à venir : commandes, flotte, horloge) | À la demande | Affiche en direct les messages du topic dans le panneau des logs, avec kcat et `jq`. |
+| Ouvrir Kafka UI | `kafka-ui` | À la demande | Ouvre l'interface web de Kafka dans le navigateur, pour explorer les topics et les messages. |
+| Tests | `tests` | À la demande | Lance les tests et affiche le résultat dans le panneau des logs. |
+| Tests de bout en bout | (à venir) | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
+| Régénérer les contrats | `contracts` | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
+
+Les processus à la demande appellent les recettes du `justfile` : une seule définition de chaque commande.
 
 **just** (configuré dans le `justfile`) reste le point d'entrée en ligne de commande. Il sert à démarrer l'interface, et à lancer les mêmes actions dans des scripts ou en intégration continue, sans l'interface :
 
@@ -239,7 +246,7 @@ Les processus sont de deux sortes :
 | `just up` | Démarre l'interface process-compose et lance tout. |
 | `just down` | Arrête les applications et l'infrastructure. |
 | `just kafka` | Ouvre Kafka UI dans le navigateur. |
-| `just tail <topic>` | Suit les messages d'un topic en direct. |
+| `just tail <topic>` | Suit les messages d'un topic en direct, avec kcat et `jq` (par défaut `tracking.positions`). |
 | `just contracts` | Régénère le code depuis `contracts/`. |
 | `just test` / `just e2e` | Lance les tests / les tests de bout en bout. |
 
@@ -289,13 +296,12 @@ Décisions prises le 2026-12-22.
 | 19 | Tests de bout en bout | Python dans `e2e/`, back-end et échanges de données ; le test joue le simulateur, plus un test de fumée | Importants pour la maintenabilité ; les tests par navigateur sont coûteux à maintenir. | Playwright par le navigateur (reporté) ; vrai simulateur seulement. |
 | 20 | Maquette mobile | HTML statique dans `docs/maquettes/` | Versionnée avec le reste, modifiable sans outil. | Figma ; artefact Claude ; croquis en Markdown. |
 | 21 | Poste de pilotage | process-compose et just | Lancement ordonné, logs par application et redémarrage au clavier, sans code à maintenir. | tmux ; interface terminal faite maison (Textual). |
-| 22 | Surveillance de Kafka | Kafka UI (navigateur) et un outil terminal pour suivre un topic | Le terminal pour le quotidien, le navigateur pour explorer. | Kafka UI seul ; terminal seul. |
+| 22 | Surveillance de Kafka | Kafka UI (navigateur, image `ghcr.io/kafbat/kafka-ui`) et kcat avec `jq` pour suivre un topic dans le terminal (2026-12-22, question ouverte résolue) | Le terminal pour le quotidien, le navigateur pour explorer. kcat est léger, s'intègre au panneau des logs de process-compose, et `jq` affiche le JSON lisiblement. | Kafka UI seul ; terminal seul ; interface terminal plus riche (par exemple kaskade), qui ne s'affiche pas dans un panneau de logs. |
 
 ## Questions ouvertes
 
 - **Messages du simulateur** : le simulateur publie-t-il des *commandes* (par exemple `EnregistrerCamion`), que le back-end valide avant d'émettre l'événement, ou directement des *événements* (`CamionEnregistré`) ? À trancher en écrivant les contrats.
 - **Noms des topics** et durée de conservation des positions.
-- **Outil terminal pour Kafka** : kcat, ou une interface terminal plus riche.
 - **Taille de la flotte** par défaut et vitesse de l'horloge par défaut.
 
 ## Prochaines étapes

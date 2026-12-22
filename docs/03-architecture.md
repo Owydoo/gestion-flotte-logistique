@@ -186,21 +186,39 @@ gestion-flotte-logistique/
 
 ### Poste de pilotage du développement
 
-Un outil manipulable au clavier pour lancer et surveiller l'ensemble :
+Une interface terminal, manipulable au clavier, pour lancer et surveiller l'ensemble. On la démarre avec `just up`, puis tout se fait depuis l'interface.
 
-- **process-compose** (configuré dans `process-compose.yaml`) lance tous les processus dans le bon ordre : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts, puis le simulateur et l'application web. Son interface terminal permet de naviguer au clavier entre les applications, de lire et filtrer les logs de chacune, et d'en redémarrer une seule.
-- **just** (configuré dans le `justfile`) regroupe les commandes du projet. Liste indicative :
+**process-compose** (configuré dans `process-compose.yaml`) :
+
+- **Lancement ordonné** : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts, puis le simulateur et l'application web.
+- **Navigation au clavier** : la liste des processus et leur état (en cours, prêt, en erreur, arrêté) s'affiche à gauche ; on se déplace avec les flèches.
+- **Logs** : les logs du processus sélectionné s'affichent à droite, avec recherche, défilement et plein écran.
+- **Pilotage** : démarrer, arrêter ou redémarrer un processus seul (par exemple, le back-end après une modification).
+
+Les processus sont de deux sortes :
+
+| Processus | Démarrage | Rôle |
+|---|---|---|
+| Infrastructure (Kafka, PostgreSQL, Kafka UI) | Automatique | Lancée par Docker Compose. |
+| Back-end | Automatique, après l'infrastructure | Application Spring Boot. |
+| Simulateur | Automatique, après le back-end | Application Python. |
+| Application web | Automatique | Serveur de développement Angular. |
+| Suivre un topic (positions, commandes, flotte, horloge) | À la demande | Affiche en direct les messages du topic dans le panneau des logs (par exemple avec kcat et `jq`). |
+| Ouvrir Kafka UI | À la demande | Ouvre l'interface web de Kafka dans le navigateur, pour explorer les topics et les messages. |
+| Tests | À la demande | Lance les tests et affiche le résultat dans le panneau des logs. |
+| Tests de bout en bout | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
+| Régénérer les contrats | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
+
+**just** (configuré dans le `justfile`) reste le point d'entrée en ligne de commande. Il sert à démarrer l'interface, et à lancer les mêmes actions dans des scripts ou en intégration continue, sans l'interface :
 
 | Commande | Effet |
 |---|---|
-| `just up` | Lance tout dans l'interface process-compose. |
+| `just up` | Démarre l'interface process-compose et lance tout. |
 | `just down` | Arrête les applications et l'infrastructure. |
 | `just kafka` | Ouvre Kafka UI dans le navigateur. |
-| `just tail <topic>` | Suit les messages d'un topic en direct dans le terminal. |
-| `just contracts` | Régénère le code Kotlin et Python depuis `contracts/`. |
+| `just tail <topic>` | Suit les messages d'un topic en direct. |
+| `just contracts` | Régénère le code depuis `contracts/`. |
 | `just test` / `just e2e` | Lance les tests / les tests de bout en bout. |
-
-- **Surveillance de Kafka** : Kafka UI dans le navigateur pour explorer les topics et les messages, et un outil terminal (par exemple kcat, combiné à `jq`) pour suivre un topic en direct.
 
 ## Tests
 

@@ -2,6 +2,7 @@
 
 > Première version de l'Event Storming, construite à partir de la partie [Prototype (v1)](01-vision.md#prototype-v1) de la vision : elle ne couvre que le prototype.
 > Les noms métier sont en français ici ; ils seront traduits en anglais dans le code.
+> Dans le prototype, le conducteur est joué par le simulateur : les commandes envoyées « par le conducteur » viennent du simulateur.
 
 ## Légende
 
@@ -18,7 +19,7 @@
 2. `CamionEnregistré` : un camion (et son conducteur) rejoint la flotte. Pour l'exercice, la flotte est créée par un jeu de données initial.
 3. `CommandeCréée` : le simulateur a généré une commande (lieu et heure théoriques de chargement et de livraison), qui est proposée à l'exploitant.
 4. `CommandeAffectée` : l'exploitant a confié la commande à un camion. La commande devient une mission.
-5. `PositionSignalée` : l'application mobile (ou le simulateur) a envoyé un point GPS. C'est l'événement le plus fréquent.
+5. `PositionSignalée` : le simulateur (à terme, l'application mobile) a envoyé un point GPS. C'est l'événement le plus fréquent.
 6. `ChargementSignalé` : le conducteur a indiqué « chargé ».
 7. `LivraisonSignalée` : le conducteur a indiqué « livré ». Le camion redevient disponible.
 
@@ -31,7 +32,7 @@
   - Règle : aucune autre commande n'est `à affecter`.
 - **AffecterCommande**, par l'exploitant, sur la **Commande** → `CommandeAffectée`.
   - Règle : la commande n'est pas déjà affectée.
-- **SignalerPosition**, par l'application mobile ou le simulateur, sur le **Camion** → `PositionSignalée`.
+- **SignalerPosition**, par le simulateur (à terme, l'application mobile), sur le **Camion** → `PositionSignalée`.
 - **SignalerChargement**, par le conducteur, sur la **Commande** → `ChargementSignalé`.
   - Règle : la commande est affectée à ce camion et pas encore chargée.
 - **SignalerLivraison**, par le conducteur, sur la **Commande** → `LivraisonSignalée`.
@@ -47,7 +48,7 @@
 ## Politiques
 
 - Au démarrage du simulateur, puis quand `CommandeAffectée`, alors **le simulateur génère une commande**. Il y a ainsi toujours une commande à affecter.
-- Quand `CommandeAffectée`, alors **notifier le conducteur** sur l'application mobile.
+- Quand `CommandeAffectée`, alors **notifier le conducteur**. Dans le prototype, c'est le simulateur qui est notifié et qui fait rouler le camion vers le chargement.
 - Quand `CommandeAffectée`, `ChargementSignalé` ou `LivraisonSignalée`, alors **recalculer la disponibilité** du camion.
 - Quand `PositionSignalée`, alors **mettre à jour la carte** en temps réel.
 
@@ -56,15 +57,15 @@
 - **Carte de la flotte** (web, exploitant) : pour chaque camion, sa position, son statut (libre ou en mission) et sa disponibilité (heure et lieu).
 - **Détail d'un camion** (web, exploitant) : son conducteur, sa mission en cours et sa disponibilité.
 - **Commande à affecter** (web, exploitant) : la commande `à affecter`, avec son point de chargement sur la carte.
-- **Ma mission** (mobile, conducteur) : la mission en cours, avec les boutons « chargé » et « livré ».
+- **Ma mission** (mobile, conducteur) : la mission en cours, avec les boutons « chargé » et « livré ». Dans le prototype, cette vue n'existe que sous forme de maquette.
 
 ## Diagramme
 
 ```mermaid
 flowchart LR
     EXP([Exploitant]):::actor
-    CON([Conducteur]):::actor
-    SIM([Application mobile / simulateur]):::actor
+    CON([Conducteur<br/>joué par le simulateur]):::actor
+    SIM([Simulateur<br/>à terme : application mobile]):::actor
     GEN([Simulateur]):::actor
 
     C1[CréerCommande]:::cmd --> A1[Commande]:::agg --> E1[CommandeCréée]:::evt

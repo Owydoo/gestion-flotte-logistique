@@ -29,7 +29,7 @@ Toute nouvelle décision technique est ajoutée au tableau des décisions de `do
 - Langue : documentation et échanges en français ; code (noms de variables, fonctions) en anglais.
 - Commits : messages courts en français, à l'impératif (ex. « Ajoute le modèle Véhicule »).
 - Travailler sur une branche dédiée pour chaque changement significatif ; `main` reste stable.
-- Ne rien pousser vers un dépôt distant sans demande explicite (aucun remote configuré pour l'instant).
+- Ne rien pousser vers un dépôt distant sans demande explicite. Le dépôt distant est `origin`, un dépôt GitHub privé.
 
 ## Travail partagé terminal / projet Claude
 

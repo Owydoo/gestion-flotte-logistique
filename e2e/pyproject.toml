@@ -17,7 +17,7 @@ simulator = { path = "../simulator", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -v --no-header"
 
 [dependency-groups]
 dev = [

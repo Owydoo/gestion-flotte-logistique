@@ -40,7 +40,7 @@ Available recipes:
 | `just kafka` | Ouvre Kafka UI (<http://localhost:8081>) dans le navigateur. |
 | `just tail [topic] [arguments kcat]` | Suit un topic en direct, en JSON lisible (par défaut `tracking.positions`). Exemple : `just tail tracking.positions -c 5` s'arrête après 5 messages. |
 | `just test` | Lance tous les tests : back-end (`./gradlew check`), simulateur (pytest), web (Vitest). Sans les tests de bout en bout. |
-| `just e2e [arguments pytest]` | Lance les tests de bout en bout sur l'environnement en cours. Exemple : `just e2e -v`. |
+| `just e2e [arguments pytest]` | Lance les tests de bout en bout sur l'environnement en cours (voir [plus bas](#les-tests-de-bout-en-bout)). Exemple : `just e2e -k sse`. |
 | `just contracts` | Régénère le code Python et Kotlin depuis `contracts/`. |
 
 ## L'interface process-compose
@@ -137,9 +137,45 @@ $ just tail tracking.positions -c 1
 }
 ```
 
-**Dans le navigateur**, Kafka UI permet d'explorer les topics, leurs partitions, leurs messages et les groupes de consommateurs :
+**Dans le navigateur**, Kafka UI permet d'explorer les topics, leurs partitions, leurs messages et les groupes de consommateurs. C'est une page web, pas une vue de l'interface terminal : elle tourne dès que `just up` a démarré l'infrastructure.
+
+1. Ouvrir <http://localhost:8081> : directement dans le navigateur, par `just kafka` dans un autre terminal, ou par `F7` sur le processus `kafka-ui` (il ouvre la page puis s'arrête).
+2. Dans le menu de gauche, sous le cluster `fleet-logistics`, cliquer sur **Topics**, puis sur **`tracking.positions`**.
+3. Onglet **Messages** : une ligne par position publiée. Le **+** en début de ligne déplie le message JSON complet (enveloppe et `data`).
+4. Onglet **Consumers** : le groupe `backend-tracking` du back-end, et son retard éventuel sur chaque partition.
 
 ![Kafka UI : messages du topic tracking.positions](../images/kafka-ui.png)
+
+## Les tests de bout en bout
+
+`just e2e`, ou `F7` sur le processus `e2e-tests`, lance trois tests sur l'environnement en cours. Ils jouent le rôle du simulateur : ils publient des positions dans Kafka, puis vérifient ce qui ressort du back-end, sans navigateur. Chaque test raconte ce qu'il fait sous sa ligne de résultat, avec le temps écoulé depuis son début :
+
+```text
+tests/test_smoke.py::test_positions_of_the_real_simulator_reach_the_sse_stream PASSED [ 33%]
+       0.0 s  Started the real simulator for e2e-5d23c4b9-… (it drives from Lyon)
+       6.1 s  The SSE stream pushed 3 of its positions, and they differ: the truck drives
+
+tests/test_truck_positions.py::test_rest_api_returns_the_position_of_a_new_truck PASSED [ 66%]
+       0.0 s  Published a position of e2e-e3bbfb11-… in Paris to Kafka
+       0.0 s  GET /api/tracking/positions returned it
+
+tests/test_truck_positions.py::test_sse_stream_pushes_a_reported_position PASSED [100%]
+       0.0 s  Opened the SSE stream /api/tracking/positions/stream
+       0.0 s  Published a position of e2e-c4e5ee02-… in Grenoble to Kafka
+       0.9 s  The SSE stream pushed it
+
+============================== 3 passed in 7.29s ===============================
+```
+
+| Test | Ce qu'il prouve |
+|---|---|
+| Test de fumée (`test_smoke.py`) | Le **vrai** simulateur, lancé quelques secondes pour son propre camion, alimente le flux temps réel, et le camion avance. |
+| API REST (`test_truck_positions.py`) | Une position publiée dans Kafka est enregistrée par le back-end et renvoyée par `GET /api/tracking/positions`. |
+| Flux SSE (`test_truck_positions.py`) | Une position publiée dans Kafka est poussée dans le flux temps réel en une seconde environ, comme pour la carte. |
+
+Dans l'interface process-compose, le processus passe à `Completed` à la fin des tests : c'est une tâche qui se termine, pas un service. Le code de sortie (`EXIT CODE`) vaut `0` si tous les tests passent.
+
+Chaque lancement laisse **trois camions `e2e-…`** en base, qui apparaissent sur la carte : un près de Lyon (celui du vrai simulateur, qui s'arrête au bout de quelques secondes), un à Paris et un à Grenoble. Chaque test place son camion dans une ville différente pour qu'ils ne se superposent pas. Voir le [dépannage](#dépannage) pour les effacer. Le détail des tests est dans [`e2e/README.md`](../../e2e/README.md).
 
 ## Dépannage
 

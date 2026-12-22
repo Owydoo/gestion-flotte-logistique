@@ -1,142 +1,138 @@
 # Gestion de flotte logistique
 
-Projet de gestion d'une flotte de véhicules logistiques : suivi des véhicules, des chauffeurs, des tournées et de la maintenance.
+Application de gestion d'une flotte de camions : un exploitant suit ses camions en temps réel sur une carte de France et confie chaque commande au bon camion. Les conducteurs, leurs camions et les commandes sont joués par un simulateur.
+
+> Projet d'exercice, sans usage commercial : réaliser un projet complet, avec des données gérées de bout en bout (simulation, événements Kafka, back-end, interface web).
+
+![Carte de l'application web : truck-001 près de Lyon, en direct](docs/images/carte-web.jpg)
 
 ## État
 
-Le squelette de bout en bout est en cours : un camion simulé fait l'aller-retour entre Lyon et Grenoble et publie
-sa position dans Kafka toutes les secondes ; le module Suivi du back-end l'enregistre, l'expose en REST et la pousse
-en temps réel (flux SSE) ; l'application web déplace le camion sur la carte sans rechargement.
+Le **[squelette de bout en bout](docs/features/squelette-bout-en-bout.md)** est en place : un camion simulé, `truck-001`, fait l'aller-retour entre Lyon et Grenoble et publie sa position dans Kafka chaque seconde. Le back-end l'enregistre et la pousse en temps réel vers la carte, qui déplace le camion sans rechargement.
 
-- [Vision et périmètre](docs/01-vision.md)
-- [Event Storming](docs/02-evenements.md)
-- [Architecture technique](docs/03-architecture.md)
-- [Contrats des messages Kafka](contracts/README.md)
+Prochaine étape : le parcours complet du [prototype](docs/01-vision.md#prototype-v1) (flotte, commande à affecter, affectation, mission jusqu'à la livraison).
 
-## Prérequis
+## Les briques du projet
 
-- Docker (ici avec Colima) et Docker Compose ;
-- JDK 25 (par exemple `brew install openjdk@25`) ;
-- [uv](https://docs.astral.sh/uv/) (il installe lui-même Python 3.15) ;
-- Node.js 24 et npm ;
-- [just](https://just.systems/) (commandes du projet), [process-compose](https://f1bonacc1.github.io/process-compose/)
-  (poste de pilotage), [kcat](https://github.com/edenhill/kcat) et [jq](https://jqlang.org/) (suivre un topic Kafka) :
-  `brew install just f1bonacc1/tap/process-compose kcat jq`.
+```mermaid
+flowchart LR
+    subgraph MACHINE[Applications]
+        SIM[Simulateur<br/>Python]
+        BACK[Back-end<br/>Spring Boot + Kotlin<br/>module Suivi]
+        WEB[Application web<br/>Angular + MapLibre]
+    end
 
-**JDK 25** : le back-end est lancé avec le `JAVA_HOME` du shell s'il est défini, sinon avec le chemin Homebrew
-`/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home` (valeur par défaut écrite dans le `justfile` et dans
-`process-compose.yaml`). Si le JDK 25 est ailleurs, ou si le `JAVA_HOME` du shell pointe vers un autre JDK :
-`JAVA_HOME=/chemin/vers/jdk-25 just up`.
+    subgraph DOCKER[Infrastructure — Docker Compose]
+        KAFKA[(Kafka)]
+        PG[(PostgreSQL)]
+        KUI[Kafka UI]
+    end
 
-## Lancer le projet
+    subgraph OUTILS[Outillage]
+        CONTRACTS[/"contracts/<br/>AsyncAPI + JSON Schema"/]
+        PILOT[Poste de pilotage<br/>just + process-compose]
+        E2E[Tests e2e<br/>pytest]
+    end
+
+    SIM -- positions --> KAFKA
+    KAFKA --> BACK
+    BACK --> PG
+    BACK -- REST + SSE --> WEB
+    KUI -.-> KAFKA
+    CONTRACTS -. code généré .-> SIM & BACK
+    PILOT -. lance et surveille .-> MACHINE & DOCKER
+    E2E -. vérifie .-> KAFKA & BACK
+```
+
+| Brique | Dossier | Rôle |
+|---|---|---|
+| **Simulateur** | [`simulator/`](simulator/README.md) | Joue le monde extérieur : fait rouler les camions et publie leurs positions dans Kafka. Python, géré avec `uv`. |
+| **Back-end** | `backend/` | Logique métier, en monolithe modulaire et architecture hexagonale. Aujourd'hui, le module Suivi : dernière position de chaque camion, API REST et flux temps réel (SSE). Spring Boot, Kotlin, JPA, Flyway. |
+| **Application web** | [`web/`](web/README.md) | Interface de l'exploitant : carte de France en temps réel. Angular, MapLibre GL, fond OpenFreeMap. |
+| **Kafka** | `compose.yaml` | Transporte tous les messages entre le simulateur et le back-end. |
+| **PostgreSQL** | `compose.yaml` | Stockage du back-end, un schéma par module. |
+| **Kafka UI** | `compose.yaml` | Explorer les topics et les messages dans le navigateur. |
+| **Contrats** | [`contracts/`](contracts/README.md) | Source de vérité des messages Kafka ; le code des messages est généré depuis ces fichiers, en Python et en Kotlin. |
+| **Poste de pilotage** | `justfile`, `process-compose.yaml` | Lance tout dans l'ordre et donne accès aux logs et aux outils, au clavier. |
+| **Tests de bout en bout** | [`e2e/`](e2e/README.md) | Vérifient le back-end et les échanges de données sur l'environnement lancé. |
+
+Le trajet détaillé d'une position, du simulateur jusqu'à la carte, est expliqué dans **[Fonctionnement du projet](docs/guides/fonctionnement.md)**.
+
+## Démarrage rapide
+
+Prérequis (macOS, avec Homebrew) :
+
+```bash
+brew install colima docker just f1bonacc1/tap/process-compose kcat jq uv openjdk@25
+colima start
+```
+
+Il faut aussi Node.js 24 et npm. Le JDK 25 est trouvé automatiquement à son chemin Homebrew (voir le [poste de pilotage](docs/guides/poste-de-pilotage.md#installation) pour un autre chemin).
+
+Puis, à la racine du dépôt :
 
 ```bash
 just up
 ```
 
-`just up` ouvre l'interface terminal de process-compose et lance, dans l'ordre :
+L'interface de process-compose s'ouvre et lance, dans l'ordre, l'infrastructure (Kafka, PostgreSQL, Kafka UI), le back-end, puis le simulateur et l'application web. Le premier lancement prend quelques minutes (compilation Gradle, dépendances npm).
 
-1. `infrastructure` : Docker Compose démarre Kafka (KRaft, `localhost:9092`), PostgreSQL (`localhost:5432`, base,
-   utilisateur et mot de passe : `fleet`) et Kafka UI (<http://localhost:8081>) ;
-2. `backend` : le back-end Spring Boot sur <http://localhost:8080>, une fois Kafka et PostgreSQL prêts ;
-3. `simulator` et `web` : le simulateur (truck-001 roule entre Lyon et Grenoble et publie sa position toutes les
-   secondes) et l'application web sur <http://localhost:4200>, une fois le back-end prêt.
-
-D'autres processus se lancent à la demande depuis l'interface (sélectionner, puis `F7`) :
-
-| Processus | Effet |
+| Adresse | Contenu |
 |---|---|
-| `tail-positions` | Affiche en direct les messages du topic `tracking.positions` (kcat et jq). |
-| `kafka-ui` | Ouvre Kafka UI dans le navigateur. |
-| `tests` | Lance les tests du back-end, du simulateur et de l'application web. |
-| `e2e-tests` | Lance les tests de bout en bout sur l'environnement en cours. |
-| `contracts` | Régénère le code Python et Kotlin depuis `contracts/`. |
+| <http://localhost:4200> | Application web : la carte. |
+| <http://localhost:8081> | Kafka UI. |
+| <http://localhost:8080/api/tracking/positions> | API REST du back-end. |
 
-Raccourcis utiles de process-compose (version 1.130, rappelés en bas de l'interface) :
+`F10` dans l'interface, ou `just down` dans un autre terminal, arrête tout.
 
-| Touche | Action |
-|---|---|
-| `↑` / `↓` | Choisir un processus ; ses logs s'affichent à droite. |
-| `F7` / `F9` | Démarrer / arrêter le processus sélectionné. |
-| `Ctrl+R` | Redémarrer le processus sélectionné (par exemple le back-end après une modification). |
-| `F4` | Logs en plein écran ou en demi-écran. |
-| `F5` / `F6` | Suivi automatique des logs / retour à la ligne. |
-| `:` | Palette de commandes. |
-| `F10` | Tout arrêter et quitter (l'infrastructure est arrêtée par `docker compose down`). |
+## Le poste de pilotage
 
-L'API de process-compose écoute sur le port 8090 (réglé dans `.pc_env`), car son port par défaut, 8080, est celui du
-back-end. Elle permet de piloter l'ensemble depuis un autre terminal, par exemple
-`process-compose process restart backend` ou `process-compose process logs backend`.
-
-## Commandes du projet
-
-`just` seul liste les commandes :
+Tout se pilote depuis le terminal : `just` pour les commandes, l'interface de process-compose pour suivre les logs de chaque application, redémarrer l'une d'elles ou lancer un outil au clavier.
 
 | Commande | Effet |
 |---|---|
-| `just up` | Ouvre l'interface process-compose et lance tout. |
-| `just down` | Arrête les applications et l'infrastructure (les données PostgreSQL sont gardées). |
-| `just kafka` | Ouvre Kafka UI (<http://localhost:8081>) dans le navigateur. |
-| `just tail [topic]` | Suit un topic en direct sans l'interface (par défaut `tracking.positions`) ; les arguments suivants vont à kcat, par exemple `just tail tracking.positions -c 5`. |
-| `just test` | Lance tous les tests (sauf ceux de bout en bout). |
-| `just e2e` | Lance les tests de bout en bout sur l'environnement en cours ; les arguments suivants vont à pytest, par exemple `just e2e -v`. |
-| `just contracts` | Régénère le code des contrats. |
+| `just up` | Ouvre l'interface et lance tout. |
+| `just down` | Arrête tout (les données sont gardées). |
+| `just test` | Lance tous les tests (back-end, simulateur, web). |
+| `just e2e` | Lance les tests de bout en bout sur l'environnement en cours. |
+| `just tail [topic]` | Suit un topic Kafka en direct, en JSON lisible. |
+| `just kafka` | Ouvre Kafka UI. |
+| `just contracts` | Régénère le code des messages depuis `contracts/`. |
 
-Vérifier que la position arrive : `curl http://localhost:8080/api/tracking/positions`.
-Suivre le flux temps réel : `curl -N http://localhost:8080/api/tracking/positions/stream`
-(un événement `positions` environ chaque seconde, avec les camions qui ont bougé).
+Dans l'interface, `↑`/`↓` choisit un processus et affiche ses logs, `Ctrl+R` le redémarre, `F7` lance un processus à la demande (`tail-positions`, `kafka-ui`, `tests`, `e2e-tests`, `contracts`), `F10` quitte.
+
+<!-- Capture de l'interface process-compose : docs/images/process-compose.png (à ajouter) -->
+
+Kafka UI montre les messages publiés par le simulateur :
+
+![Kafka UI : messages du topic tracking.positions](docs/images/kafka-ui.png)
+
+Tout le détail (processus, raccourcis, API de process-compose, dépannage, lancement sans le poste de pilotage) est dans **[Poste de pilotage](docs/guides/poste-de-pilotage.md)**.
 
 ## Tests
 
-`just test` lance, dans l'ordre :
+- `just test` lance les tests du back-end (domaine, ArchUnit, intégration avec Testcontainers, contrats), du simulateur (pytest) et de l'application web (Vitest). Docker doit tourner, pour Testcontainers.
+- `just e2e` lance les tests de bout en bout sur l'environnement lancé par `just up` : ils publient des positions dans Kafka et vérifient qu'elles ressortent par l'API REST et par le flux SSE. Sans environnement, ils s'arrêtent en quelques secondes avec un message qui dit quoi lancer.
 
-```bash
-cd backend && ./gradlew check          # domaine (JUnit 5, MockK), ArchUnit, intégration (Testcontainers : Docker doit tourner)
-cd simulator && uv run pytest          # trajets et déplacement, messages conformes aux JSON Schema de contracts/, code généré à jour
-cd web && npm test -- --watch=false    # tests unitaires Angular (Vitest)
-```
+Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe, la tâche Gradle `test` règle elle-même `DOCKER_HOST` et `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE`.
 
-Testcontainers et Colima : si `DOCKER_HOST` n'est pas défini et que le socket `~/.colima/default/docker.sock` existe,
-la tâche Gradle `test` définit elle-même `DOCKER_HOST` et `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
-Avec un autre Docker, définir ces variables soi-même si besoin.
+## Documentation
 
-### Tests de bout en bout
+| Document | Contenu |
+|---|---|
+| [Vision et périmètre](docs/01-vision.md) | Le problème, la vision à terme et le périmètre du prototype. |
+| [Event Storming](docs/02-evenements.md) | Les événements, commandes, agrégats et règles métier du prototype. |
+| [Architecture technique](docs/03-architecture.md) | Architecture cible, versions, et tableau des décisions. |
+| [Fonctionnement du projet](docs/guides/fonctionnement.md) | Comment les briques travaillent ensemble aujourd'hui. |
+| [Poste de pilotage](docs/guides/poste-de-pilotage.md) | Les commandes, l'interface, le dépannage. |
+| [Fonctionnalités livrées](docs/features/) | Une page par fonctionnalité : ce qu'elle fait, ses décisions, ses tickets. |
+| [Contrats](contracts/README.md) | Les messages Kafka et la génération du code. |
 
-Les tests de [`e2e/`](e2e/README.md) (pytest, sans navigateur) vérifient le back-end et les échanges de données en
-boîte noire, **sur l'environnement en cours** : ils ne font pas partie de `just test`. Pour les lancer :
+Les tickets de développement sont dans [`issues/`](issues/).
 
-1. lancer l'environnement avec `just up` (au moins `infrastructure` et `backend` prêts) ;
-2. dans un autre terminal, `just e2e` (ou `just e2e -v` pour le détail), ou, dans l'interface process-compose,
-   sélectionner `e2e-tests` puis `F7` (résultat dans le panneau des logs).
+## Travailler avec Claude
 
-Les tests publient eux-mêmes des `TruckPositionReported` dans Kafka (camions `e2e-<uuid>`, un par test) et vérifient
-qu'elles ressortent par l'API REST et par le flux SSE ; un test de fumée lance aussi le vrai simulateur quelques
-secondes, pour un camion à lui, à côté de celui de `just up`. Si le back-end ou Kafka ne répond pas, `just e2e`
-s'arrête en quelques secondes avec un message qui dit quoi lancer. Autre environnement : variables
-`E2E_BACKEND_URL` (par défaut `http://localhost:8080`) et `E2E_KAFKA_BOOTSTRAP_SERVERS` (par défaut `localhost:9092`).
-
-## Régénérer le code des contrats
-
-Les modèles de messages sont générés depuis les JSON Schema de [`contracts/`](contracts/README.md). `just contracts` lance :
-
-```bash
-cd simulator && uv run datamodel-codegen   # modèles Pydantic du simulateur (code commité : commiter le résultat)
-cd backend && ./gradlew generate           # data classes Kotlin (dans build/, aussi faites à chaque build)
-```
-
-## Annexe : lancer à la main, sans process-compose
-
-```bash
-docker compose up -d --wait                       # infrastructure
-cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home ./gradlew bootRun
-cd simulator && uv run simulator
-cd web && npm install && npm start
-```
-
-Chaque application dans son terminal ; `Ctrl+C` pour l'arrêter, puis `docker compose down`
-(ajouter `-v` pour effacer aussi les données PostgreSQL).
-
-## Démarrer une session Claude
+Le dépôt est aussi utilisé avec Claude Code (terminal) et un projet Claude (application). Les conventions sont dans [`CLAUDE.md`](CLAUDE.md).
 
 ```bash
 cd ~/Documents/work/gestion-flotte-logistique

@@ -171,6 +171,8 @@ Les noms définitifs seront fixés dans `contracts/`.
 
 ## Simulateur
 
+> Cette section décrit la cible. Aujourd'hui, le simulateur fait rouler un seul camion en ligne droite entre Lyon et Grenoble (voir le [squelette de bout en bout](features/squelette-bout-en-bout.md)).
+
 - **Langage** : Python, géré avec `uv`.
 - **Flotte** : le simulateur génère la flotte au démarrage (camions et conducteurs) et publie `CamionEnregistré`. Chaque camion est placé dans une ville.
 - **Lieux** : une liste d'environ **40 villes françaises**. Les chargements, les livraisons et les positions de stationnement sont toujours dans ces villes.
@@ -218,7 +220,7 @@ Une interface terminal, manipulable au clavier, pour lancer et surveiller l'ense
 
 - **Lancement ordonné** : l'infrastructure Docker Compose d'abord, puis le back-end une fois Kafka et PostgreSQL prêts (contrôles de santé Docker), puis le simulateur et l'application web une fois le back-end prêt (il répond sur `/api/tracking/positions`).
 - **Navigation au clavier** : la liste des processus et leur état (en cours, prêt, en erreur, arrêté) s'affiche à gauche ; on se déplace avec les flèches.
-- **Logs** : les logs du processus sélectionné s'affichent à droite, avec recherche, défilement et plein écran.
+- **Logs** : les logs du processus sélectionné s'affichent à droite, avec défilement, suivi automatique et plein écran.
 - **Pilotage** : démarrer, arrêter ou redémarrer un processus seul (par exemple, le back-end après une modification).
 - **Arrêt** : quitter l'interface ou `just down` arrête les applications, puis l'infrastructure (`docker compose down`, les volumes sont gardés).
 - L'API de process-compose écoute sur le port 8090 (`.pc_env`), car son port par défaut, 8080, est celui du back-end.
@@ -313,10 +315,10 @@ Décisions prises le 2026-12-22.
 
 ## Prochaines étapes
 
-1. **Squelette de bout en bout** : une première tranche minimale, où un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Elle met en place `contracts/`, `compose.yaml`, le poste de pilotage (`process-compose.yaml`, `justfile`) et les trois applications.
+1. ✅ **Squelette de bout en bout** (livré le 2026-12-22, voir [la page de la fonctionnalité](features/squelette-bout-en-bout.md)) : un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Il a mis en place `contracts/`, `compose.yaml`, le poste de pilotage, les trois applications et les premiers tests de bout en bout.
 2. **Workspace Claude** : une fois le squelette en place,
    - enrichir le `CLAUDE.md` (stack, commandes pour lancer et tester chaque partie, règles d'architecture), éventuellement avec un `CLAUDE.md` par sous-dossier ;
    - ajouter un dossier `.claude/` versionné : permissions préautorisées pour les commandes courantes, hooks (formatage, tests), skills ou commandes du projet ;
    - préciser l'articulation avec le projet Claude dans l'app.
 3. **Parcours complet** : commande à affecter, affectation, mission jusqu'à la livraison.
-4. **Tests de bout en bout** (`e2e/`), puis la **maquette mobile**.
+4. **Tests de bout en bout** du parcours complet (le projet `e2e/` existe déjà), puis la **maquette mobile**.

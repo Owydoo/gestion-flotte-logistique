@@ -10,6 +10,8 @@ Documentation de référence, à lire avant de travailler :
 - `docs/01-vision.md` : vision à terme et périmètre du prototype.
 - `docs/02-evenements.md` : Event Storming du prototype.
 - `docs/03-architecture.md` : architecture technique et tableau des décisions.
+- `docs/guides/fonctionnement.md` : comment les briques travaillent ensemble aujourd'hui.
+- `docs/guides/poste-de-pilotage.md` : commandes `just`, interface process-compose, dépannage.
 
 ## Stack et architecture
 

@@ -7,7 +7,8 @@ Tests pytest, sans navigateur, **sur l'environnement en cours** (`just up`) : il
 - Les fixtures de `tests/conftest.py` donnent l'accès à l'environnement : `publisher` (joue le simulateur), `positions_api` (REST, avec attente), `position_stream` (flux SSE déjà ouvert), `truck_id` (un camion `e2e-<uuid>` inconnu du back-end).
 - Toujours attendre avec une échéance (`wait_for`), jamais avec un `sleep` fixe : le flux SSE envoie environ un lot par seconde.
 - Raconter les étapes avec la fixture `narrate` : quelques phrases courtes, en anglais, affichées sous le résultat du test.
-- Placer chaque camion de test dans une ville différente des autres tests (Lyon pour le test de fumée, Paris, Grenoble), sinon ils se superposent sur la carte.
+- Placer chaque camion de scénario dans une ville différente des autres tests (Paris, Grenoble), sinon ils se superposent sur la carte. Le test de fumée lance une flotte de 3 camions (`e2e-<uuid>-001…003`) garés là où le simulateur les place (avec la graine par défaut, les mêmes villes que `truck-001…003`).
+- Un camion garé n'apparaît dans le flux SSE qu'à sa première position (le back-end ne pousse que les positions qui changent) : attendre chaque camion une fois, pas plusieurs positions.
 - Construire les messages avec les modèles générés du simulateur (`simulator.generated`), jamais à la main.
 
 ## Commandes

@@ -59,7 +59,7 @@ processes:
 
   simulator:
     namespace: app
-    description: Simulated truck publishing its position to Kafka
+    description: Simulated fleet publishing its positions to Kafka
     working_dir: simulator
     command: uv run simulator
     depends_on:

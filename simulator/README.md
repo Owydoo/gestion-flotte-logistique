@@ -1,19 +1,25 @@
 # Simulateur
 
-Joue le monde extérieur. Pour l'instant : le camion `truck-001` fait l'aller-retour en ligne droite
-entre Lyon et Grenoble (environ 95 km) à 70 km/h, et publie sa position **toutes les secondes**
-dans le topic `tracking.positions`. Le temps est le temps réel (pas encore d'horloge simulée).
+Joue le monde extérieur. Pour l'instant : une flotte de 20 camions (`truck-001` à `truck-020`), chacun garé
+dans l'une des quarante villes françaises de `src/simulator/data/cities.json`. Un seul processus publie la
+position de chaque camion **toutes les 10 secondes** dans le topic `tracking.positions`, avec des envois décalés
+d'un camion à l'autre ; chaque camion publie dès le démarrage. Le temps est le temps réel (pas encore d'horloge
+simulée).
 
-Le calcul du trajet est caché derrière les interfaces `Route` et `RouteCalculator`
-(`src/simulator/routes.py`) : les trajets routiers précalculés les implémenteront plus tard.
+La flotte est déterministe : même graine, même flotte. Le comportement d'un camion est caché derrière l'interface
+`TruckBehaviour` (`src/simulator/behaviour.py`), et le calcul du trajet derrière `Route` et `RouteCalculator`
+(`src/simulator/routes.py`) : les camions qui circulent et les trajets routiers précalculés s'y brancheront.
 
 ```bash
-uv run simulator                 # Kafka sur localhost:9092
-uv run simulator --interval 2    # autre intervalle, en secondes
-uv run simulator --speed 500     # autre vitesse, en km/h (pratique pour voir le camion bouger de loin)
-uv run simulator --truck-id t-2  # autre identifiant de camion (par défaut truck-001)
-uv run pytest                    # tests
-uv run datamodel-codegen         # régénère src/simulator/generated/ depuis contracts/schemas (à commiter)
+uv run simulator                                # 20 camions, Kafka sur localhost:9092
+uv run simulator --id-prefix essai --fleet-size 3  # petite flotte d'essai, à côté de celle de `just up`
+uv run simulator --seed 7                       # une autre flotte (graine 42 par défaut)
+uv run simulator --parked-interval 2            # intervalle d'envoi d'un camion garé, en secondes (10 par défaut)
+uv run pytest                                   # tests
+uv run datamodel-codegen                        # régénère src/simulator/generated/ depuis contracts/schemas (à commiter)
 ```
+
+Options : `--fleet-size`, `--id-prefix`, `--seed`, `--driving-interval` (1 s), `--parked-interval` (10 s),
+`--bootstrap-servers`.
 
 Les modèles de messages (`src/simulator/generated/`) sont générés depuis `contracts/schemas` : ne pas les modifier à la main.

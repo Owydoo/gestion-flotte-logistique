@@ -169,9 +169,9 @@ $ just tail tracking.positions -c 1
 `just e2e`, ou `F7` sur le processus `e2e-tests`, lance trois tests sur l'environnement en cours. Ils jouent le rôle du simulateur : ils publient des positions dans Kafka, puis vérifient ce qui ressort du back-end, sans navigateur. Chaque test raconte ce qu'il fait sous sa ligne de résultat, avec le temps écoulé depuis son début :
 
 ```text
-tests/test_smoke.py::test_positions_of_the_real_simulator_reach_the_sse_stream PASSED [ 33%]
-       0.0 s  Started the real simulator for e2e-5d23c4b9-… (it drives from Lyon)
-       6.1 s  The SSE stream pushed 3 of its positions, and they differ: the truck drives
+tests/test_smoke.py::test_the_whole_fleet_of_the_real_simulator_reaches_the_sse_stream PASSED [ 33%]
+       0.0 s  Started the real simulator for 3 trucks: e2e-c56b1bef-…-001 to …-003
+       0.8 s  The SSE stream pushed a position for each of the 3 trucks, parked in their cities
 
 tests/test_truck_positions.py::test_rest_api_returns_the_position_of_a_new_truck PASSED [ 66%]
        0.0 s  Published a position of e2e-e3bbfb11-… in Paris to Kafka
@@ -182,18 +182,18 @@ tests/test_truck_positions.py::test_sse_stream_pushes_a_reported_position PASSED
        0.0 s  Published a position of e2e-c4e5ee02-… in Grenoble to Kafka
        0.9 s  The SSE stream pushed it
 
-============================== 3 passed in 7.29s ===============================
+============================== 3 passed in 2.02s ===============================
 ```
 
 | Test | Ce qu'il prouve |
 |---|---|
-| Test de fumée (`test_smoke.py`) | Le **vrai** simulateur, lancé quelques secondes pour son propre camion, alimente le flux temps réel, et le camion avance. |
+| Test de fumée (`test_smoke.py`) | Le **vrai** simulateur, lancé quelques secondes pour sa propre flotte de trois camions, alimente le flux temps réel : chacun des trois camions y arrive. |
 | API REST (`test_truck_positions.py`) | Une position publiée dans Kafka est enregistrée par le back-end et renvoyée par `GET /api/tracking/positions`. |
 | Flux SSE (`test_truck_positions.py`) | Une position publiée dans Kafka est poussée dans le flux temps réel en une seconde environ, comme pour la carte. |
 
 Dans l'interface process-compose, le processus passe à `Completed` à la fin des tests : c'est une tâche qui se termine, pas un service. Le code de sortie (`EXIT CODE`) vaut `0` si tous les tests passent.
 
-Chaque lancement laisse **trois camions `e2e-…`** en base, qui apparaissent sur la carte : un près de Lyon (celui du vrai simulateur, qui s'arrête au bout de quelques secondes), un à Paris et un à Grenoble. Chaque test place son camion dans une ville différente pour qu'ils ne se superposent pas. Voir le [dépannage](#dépannage) pour les effacer. Le détail des tests est dans [`e2e/README.md`](../../e2e/README.md).
+Chaque lancement laisse **cinq camions `e2e-…`** en base, qui apparaissent sur la carte : les trois du vrai simulateur (qui s'arrête au bout de quelques secondes), garés dans les villes où il les a placés, un à Paris et un à Grenoble. Les tests de scénario placent leur camion dans une ville différente pour qu'ils ne se superposent pas. Voir le [dépannage](#dépannage) pour les effacer. Le détail des tests est dans [`e2e/README.md`](../../e2e/README.md).
 
 ## Dépannage
 

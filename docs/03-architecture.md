@@ -171,7 +171,7 @@ Les noms définitifs seront fixés dans `contracts/`.
 
 ## Simulateur
 
-> Cette section décrit la cible. Aujourd'hui, le simulateur fait rouler un seul camion en ligne droite entre Lyon et Grenoble (voir le [squelette de bout en bout](features/squelette-bout-en-bout.md)).
+> Cette section décrit la cible. Aujourd'hui, un seul processus simulateur génère une flotte de 20 camions (`truck-001` à `truck-020`, décision 25), chacun garé dans l'une des quarante villes de `simulator/src/simulator/data/cities.json`. Il publie leurs positions toutes les 10 secondes réelles, avec des envois décalés, en temps réel (pas encore d'horloge simulée) et sans `CamionEnregistré` : le back-end découvre un camion à sa première position. Les camions ne roulent pas encore.
 
 - **Langage** : Python, géré avec `uv`.
 - **Flotte** : le simulateur génère la flotte au démarrage (camions et conducteurs) et publie `CamionEnregistré`. Chaque camion est placé dans une ville.
@@ -275,7 +275,7 @@ En pratique :
 
 - `e2e/` est un projet `uv` qui dépend du paquet `simulator` (dépendance de chemin) pour réutiliser ses modèles générés depuis `contracts/` : ils ne sont générés qu'une fois, par `just contracts`.
 - Les tests visent l'environnement en cours (`just up`), configurable par `E2E_BACKEND_URL` et `E2E_KAFKA_BOOTSTRAP_SERVERS`. Si le back-end ou Kafka ne répond pas, la session s'arrête aussitôt en échec, avec un message clair : `just e2e` est lancé exprès sur un environnement en cours.
-- Chaque test utilise son propre camion (`e2e-<uuid>`), d'où des tests indépendants entre eux et du simulateur de `just up`. Le test de fumée lance le simulateur avec `--truck-id` pour la même raison.
+- Chaque test utilise son propre camion (`e2e-<uuid>`), d'où des tests indépendants entre eux et du simulateur de `just up`. Le test de fumée lance une petite flotte avec son propre préfixe (`--id-prefix e2e-<uuid> --fleet-size 3`) pour la même raison.
 - `just e2e` (et le processus `e2e-tests`) les lance ; `just test` ne les lance pas, car ils demandent l'environnement en cours.
 
 Les tests de bout en bout passant par le navigateur sont dans les [évolutions envisagées](01-vision.md#évolutions-techniques-envisagées).
@@ -310,12 +310,13 @@ Décisions prises le 2026-12-22.
 | 22 | Surveillance de Kafka | Kafka UI (navigateur, image `ghcr.io/kafbat/kafka-ui`) et kcat avec `jq` pour suivre un topic dans le terminal (2026-12-22, question ouverte résolue) | Le terminal pour le quotidien, le navigateur pour explorer. kcat est léger, s'intègre au panneau des logs de process-compose, et `jq` affiche le JSON lisiblement. | Kafka UI seul ; terminal seul ; interface terminal plus riche (par exemple kaskade), qui ne s'affiche pas dans un panneau de logs. |
 | 23 | Workspace Claude Code | `.claude/settings.json` versionné (permissions de lecture et de test, confirmations), hook `guard-environment.sh` sur les commandes qui démarrent, arrêtent ou effacent l'environnement, et un `CLAUDE.md` court par brique (2026-12-22) | Claude vérifie seul son travail sans interruption, ne peut pas casser l'environnement de l'utilisateur sans confirmation, et trouve les pièges de chaque brique là où il travaille. Un hook est appliqué par Claude Code, contrairement à une consigne. | Consignes dans le `CLAUDE.md` racine seulement ; règle `deny` (empêcherait aussi les actions voulues) ; sous-agents et skills dédiés (plus tard, avec les modules Flotte et Commandes). |
 | 24 | Formatage du code | ktlint 1.8 par spotless (style IntelliJ IDEA, lignes de 120 caractères), ruff (Python), prettier (web) ; vérifié par `just check` et `just test`, appliqué par `just fmt` et par un hook Claude Code après chaque modification (2026-12-22) | Un style unique sans discussion, appliqué automatiquement : les relectures portent sur le fond. Le style IntelliJ IDEA de ktlint change le moins le code existant. | Pas de formateur ; style officiel de ktlint (éclate les signatures sur plusieurs lignes) ; ktfmt. |
+| 25 | Flotte simulée | Un seul processus simulateur génère la flotte : 20 camions par défaut (`--fleet-size`), identifiants `<préfixe>-NNN` (`--id-prefix`, `truck` par défaut), graine fixe par défaut (`--seed`, 42) ; villes de départ tirées sans remise, un générateur aléatoire par camion dérivé de la graine et du rang (2026-12-23, question ouverte résolue) | Vingt camions donnent une carte vivante sans la surcharger. Un seul processus garde un seul producteur Kafka, une seule future horloge et une seule ligne dans process-compose. La graine fixe reproduit une situation d'un lancement à l'autre ; le préfixe permet de lancer une flotte d'essai, ou celle du test de fumée, à côté de celle de `just up`. | Un processus par camion ; graine aléatoire à chaque lancement. |
 
 ## Questions ouvertes
 
 - **Messages du simulateur** : le simulateur publie-t-il des *commandes* (par exemple `EnregistrerCamion`), que le back-end valide avant d'émettre l'événement, ou directement des *événements* (`CamionEnregistré`) ? À trancher en écrivant les contrats.
 - **Noms des topics** et durée de conservation des positions.
-- **Taille de la flotte** par défaut et vitesse de l'horloge par défaut.
+- **Vitesse de l'horloge** par défaut.
 
 ## Prochaines étapes
 

@@ -31,6 +31,8 @@ def running_simulator(truck_id, kafka_bootstrap_servers) -> Iterator[list[str]]:
             str(FLEET_SIZE),
             "--bootstrap-servers",
             kafka_bootstrap_servers,
+            "--driving-interval",
+            "0.5",
             "--parked-interval",
             "1",
         ],
@@ -50,23 +52,30 @@ def running_simulator(truck_id, kafka_bootstrap_servers) -> Iterator[list[str]]:
         print(f"Simulator output:\n{output}")  # Shown by pytest when the test fails.
 
 
-def test_the_whole_fleet_of_the_real_simulator_reaches_the_sse_stream(position_stream, running_simulator, narrate):
+def test_the_real_simulator_fleet_reaches_the_sse_stream_and_moves(position_stream, running_simulator, narrate):
     narrate(f"Started the real simulator for {FLEET_SIZE} trucks: {running_simulator[0]} to …-{FLEET_SIZE:03d}")
 
     # Each truck counts once: parked trucks do not move, so the stream may push each of them only once.
-    seen: set[str] = set()
+    first_positions: dict[str, tuple[float, float]] = {}
 
     def first_position_of_a_fleet_truck(position) -> bool:
         truck = position["truckId"]
-        if truck not in running_simulator or truck in seen:
+        if truck not in running_simulator or truck in first_positions:
             return False
-        seen.add(truck)
+        first_positions[truck] = (position["latitude"], position["longitude"])
         return True
 
     # Generous timeout: the simulator starts in a new Python process before connecting to Kafka.
     positions = position_stream.wait_for(
         first_position_of_a_fleet_truck, count=FLEET_SIZE, timeout=SIMULATOR_TIMEOUT_SECONDS
     )
-    narrate(f"The SSE stream pushed a position for each of the {FLEET_SIZE} trucks, parked in their cities")
-
+    narrate(f"The SSE stream pushed a position for each of the {FLEET_SIZE} trucks")
     assert sorted(position["truckId"] for position in positions) == running_simulator
+
+    # Half of the fleet starts on the road (trucks of odd rank): at 70 km/h, they move about 20 m every second.
+    def a_fleet_truck_that_moved(position) -> bool:
+        truck = position["truckId"]
+        return truck in first_positions and (position["latitude"], position["longitude"]) != first_positions[truck]
+
+    moved = position_stream.wait_for(a_fleet_truck_that_moved, timeout=SIMULATOR_TIMEOUT_SECONDS)[0]
+    narrate(f"{moved['truckId']} moved: the SSE stream pushed a new position for it, on its way to another city")

@@ -1,14 +1,16 @@
 # Simulateur
 
-Joue le monde extérieur. Pour l'instant : une flotte de 20 camions (`truck-001` à `truck-020`), chacun garé
-dans l'une des quarante villes françaises de `src/simulator/data/cities.json`. Un seul processus publie la
-position de chaque camion **toutes les 10 secondes** dans le topic `tracking.positions`, avec des envois décalés
-d'un camion à l'autre ; chaque camion publie dès le démarrage. Le temps est le temps réel (pas encore d'horloge
+Joue le monde extérieur. Pour l'instant : une flotte de 20 camions (`truck-001` à `truck-020`), qui circulent au
+hasard entre les quarante villes françaises de `src/simulator/data/cities.json` : garé dans une ville de 30 min à
+2 h, un camion roule ensuite à 70 km/h, en ligne droite, vers une ville voisine (à moins de 300 km) tirée au hasard,
+s'y gare, puis repart. Au démarrage, la moitié de la flotte est déjà en route. Un seul processus publie la position
+de chaque camion dans le topic `tracking.positions`, **toutes les secondes** en route et **toutes les 10 secondes**
+à l'arrêt, avec des envois décalés d'un camion à l'autre ; chaque camion publie dès le démarrage. Le temps est le temps réel (pas encore d'horloge
 simulée).
 
 La flotte est déterministe : même graine, même flotte. Le comportement d'un camion est caché derrière l'interface
 `TruckBehaviour` (`src/simulator/behaviour.py`), et le calcul du trajet derrière `Route` et `RouteCalculator`
-(`src/simulator/routes.py`) : les camions qui circulent et les trajets routiers précalculés s'y brancheront.
+(`src/simulator/routes.py`) : le conducteur qui exécute ses missions et les trajets routiers précalculés s'y brancheront.
 
 ```bash
 uv run simulator                                # 20 camions, Kafka sur localhost:9092

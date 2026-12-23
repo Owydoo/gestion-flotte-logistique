@@ -76,6 +76,34 @@ def test_rhythm_follows_the_state_of_each_truck():
     assert len(times_of(publications, "t-005")) == 2
 
 
+def run_changing(schedule, until, driving_from, driving_until, step=0.05):
+    """Like `run`, for one truck driving between `driving_from` and `driving_until` (monotonic seconds)."""
+    publications = []
+    for tick in range(round((until - START) / step) + 1):
+        now = START + tick * step
+        is_driving = driving_from <= now < driving_until
+        publications += [(now, truck_id) for truck_id in schedule.due(now, lambda _truck_id, d=is_driving: d)]
+    return publications
+
+
+def test_a_truck_setting_off_publishes_without_waiting_for_its_parked_interval():
+    """Parked, then driving from START + 3.5: it publishes at once, then every second."""
+    publications = run_changing(PublishSchedule(["t-001"], START), START + 8, START + 3.5, float("inf"))
+
+    assert times_of(publications, "t-001") == pytest.approx(
+        [START, START + 3.5, START + 4.5, START + 5.5, START + 6.5, START + 7.5]
+    )
+
+
+def test_a_truck_arriving_slows_down_to_its_parked_interval():
+    """Driving, then parked from START + 3.5: the next publication comes 10 s after the last one on the road."""
+    publications = run_changing(PublishSchedule(["t-001"], START), START + 30, START, START + 3.5)
+
+    assert times_of(publications, "t-001") == pytest.approx(
+        [START, START + 1, START + 2, START + 3, START + 13, START + 23]
+    )
+
+
 def test_no_drift_over_a_long_time():
     """A loop that always wakes up a little late does not shift the planned times."""
     schedule = PublishSchedule(["t-001"], START, parked_interval=10.0)

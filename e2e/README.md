@@ -22,7 +22,7 @@ Exemple de sortie dans le [guide du poste de pilotage](../docs/guides/poste-de-p
 | Fichier | Contenu |
 |---|---|
 | `tests/test_truck_positions.py` | Scénarios : le test joue le simulateur, publie une `TruckPositionReported` pour un camion inconnu (`e2e-<uuid>`) et la retrouve dans `GET /api/tracking/positions` (camion à Paris) et dans le flux SSE (camion à Grenoble). |
-| `tests/test_smoke.py` | Test de fumée : lance le vrai simulateur quelques secondes pour une petite flotte (`--id-prefix e2e-<uuid> --fleet-size 3`, à côté des `truck-001…020` de `just up`) et attend chacun de ses trois camions dans le flux SSE. |
+| `tests/test_smoke.py` | Test de fumée : lance le vrai simulateur quelques secondes pour une petite flotte (`--id-prefix e2e-<uuid> --fleet-size 3`, à côté des `truck-001…020` de `just up`) attend chacun de ses trois camions dans le flux SSE, puis une nouvelle position d'un camion en route. |
 | `tests/conftest.py` | Accès à l'environnement : vérification qu'il tourne, publication Kafka, API REST, flux SSE ; récit des tests (`narrate`). |
 
 - **Modèles des messages** : ceux générés depuis `contracts/` dans le simulateur (`simulator.generated`), dont ce
@@ -32,6 +32,6 @@ Exemple de sortie dans le [guide du poste de pilotage](../docs/guides/poste-de-p
 - **Environnement absent** : si le back-end ou Kafka ne répond pas, la session s'arrête en échec dès le début, avec
   un message qui dit quoi lancer.
 - Les camions `e2e-…` restent enregistrés dans la base (volume PostgreSQL) et apparaissent sur la carte, chacun
-  dans sa ville (Paris, Grenoble, et les villes tirées par le simulateur pour les trois camions du test de fumée) ;
+  dans sa ville (Paris, Grenoble, et, pour les trois camions du test de fumée, leur ville, ou un point de leur trajet pour les deux camions partis en route) ;
   `docker compose down -v`
   efface les données.

@@ -1,4 +1,4 @@
-"""Simulates a fleet of trucks parked in French cities and publishes their positions to Kafka."""
+"""Simulates a fleet of trucks driving between French cities and publishes their positions to Kafka."""
 
 import argparse
 import logging
@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ids, start=time.monotonic(), driving_interval=args.driving_interval, parked_interval=args.parked_interval
     )
     published = 0
-    next_summary = time.monotonic() + SUMMARY_EVERY_SECONDS
+    next_summary = time.monotonic()  # A first summary at once, then every minute.
     while not stop.is_set():
         simulated_time = datetime.now(UTC)
         states = {truck_id: truck.state_at(simulated_time) for truck_id, truck in fleet.items()}

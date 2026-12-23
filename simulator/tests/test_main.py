@@ -6,7 +6,7 @@ import pytest
 from simulator import main as main_module
 from simulator.behaviour import Parked, TruckState
 from simulator.cities import load_cities
-from simulator.clock import SimulationClock
+from simulator.clock import ClockReference, SimulationClock
 from simulator.fleet import SimulatedTruck
 from simulator.main import ROAD_ROUTES, STRAIGHT_ROUTES, parse_args, publish_due, route_calculator_for
 from simulator.road_routes import MissingRouteError, PrecomputedRouteCalculator
@@ -64,6 +64,26 @@ def test_rejects_invalid_values(invalid):
         parse_args(invalid)
 
 
+def test_publishes_the_clock_to_the_clock_topic_by_default():
+    args = parse_args([])
+
+    assert (args.follow_clock, args.clock_topic) == (False, "clock")
+
+
+def test_a_trial_fleet_follows_the_clock_or_isolates_its_own():
+    args = parse_args(["--follow-clock", "--clock-topic", "e2e-clock-1"])
+
+    assert (args.follow_clock, args.clock_topic) == (True, "e2e-clock-1")
+
+
+def test_the_help_of_the_id_prefix_recommends_following_the_clock(capsys):
+    with pytest.raises(SystemExit):
+        parse_args(["--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "trial fleet next to `just up`, add --follow-clock" in help_text
+
+
 def test_time_factor_defaults_to_real_time():
     assert parse_args([]).time_factor == 1.0
 
@@ -89,6 +109,10 @@ class FakeRealTime:
     def advance(self, seconds: float) -> None:
         self.now += seconds
 
+    def wall(self) -> datetime:
+        """The same real time, as a wall clock."""
+        return datetime(2026, 12, 23, 9, 0, tzinfo=UTC) + timedelta(seconds=self.now)
+
 
 class RecordingProducer:
     """Records what would be sent to Kafka."""
@@ -105,7 +129,7 @@ class RecordingProducer:
 
 def test_published_messages_carry_the_simulated_time_of_the_clock():
     real_time = FakeRealTime()
-    clock = SimulationClock(factor=10, simulated_start=START, real_time=real_time)
+    clock = SimulationClock(ClockReference(START, real_time.wall(), speed=10), wall_time=real_time.wall)
     fleet = {"truck-001": SimulatedTruck("truck-001", Parked(LYON))}
     schedule = PublishSchedule(list(fleet), start=real_time())
     producer = RecordingProducer()

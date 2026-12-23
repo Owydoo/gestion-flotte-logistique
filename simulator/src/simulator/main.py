@@ -13,7 +13,8 @@ from confluent_kafka import Producer
 
 from simulator.behaviour import TruckState
 from simulator.cities import Cities, load_cities
-from simulator.clock import DEFAULT_TIME_FACTOR, SimulationClock
+from simulator.clock import DEFAULT_TIME_FACTOR, SimulationClock, start_clock
+from simulator.clock_topic import CLOCK_TOPIC, KafkaClockStore
 from simulator.fleet import DEFAULT_FLEET_SIZE, DEFAULT_ID_PREFIX, DEFAULT_SEED, SimulatedTruck, generate_fleet
 from simulator.messages import TruckPosition, encode, truck_position_reported
 from simulator.road_routes import load_precomputed_routes
@@ -74,7 +75,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--id-prefix",
         default=DEFAULT_ID_PREFIX,
-        help="prefix of the truck ids (<prefix>-001, <prefix>-002…), also the Kafka keys",
+        help="prefix of the truck ids (<prefix>-001, <prefix>-002…), also the Kafka keys; "
+        "for a trial fleet next to `just up`, add --follow-clock",
     )
     parser.add_argument(
         "--routes",
@@ -99,7 +101,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--time-factor",
         type=float,
         default=DEFAULT_TIME_FACTOR,
-        help="how many times faster than real time the simulated clock runs (10: ten simulated seconds per second)",
+        help="how many times faster than real time the simulated clock runs (10: ten simulated seconds per second); "
+        "the clock read from the clock topic is resumed at this speed",
+    )
+    parser.add_argument(
+        "--follow-clock",
+        action="store_true",
+        help="read the clock of the clock topic and follow it, at its own speed, without ever publishing to it "
+        "(for a trial fleet or a test); --time-factor only serves when no clock was published yet",
+    )
+    parser.add_argument(
+        "--clock-topic",
+        default=CLOCK_TOPIC,
+        help="topic of the reference point of the clock (compacted, created if missing); another one isolates a test",
     )
     args = parser.parse_args(argv)
     if args.fleet_size < 1:
@@ -128,16 +142,26 @@ def main(argv: Sequence[str] | None = None) -> None:
     # Checked before connecting to Kafka: a missing route stops the simulator at once, with the pairs named.
     route_calculator = route_calculator_for(args.routes, cities)
     # IPv4 only: localhost first resolves to ::1, which Colima does not serve, and delays the first messages.
-    producer = Producer(
-        {"bootstrap.servers": args.bootstrap_servers, "client.id": "simulator", "broker.address.family": "v4"}
-    )
+    kafka_config = {"bootstrap.servers": args.bootstrap_servers, "broker.address.family": "v4"}
+    producer = Producer(kafka_config | {"client.id": "simulator"})
 
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
     # One clock for the whole simulator: behaviours and messages follow it; publications stay in real time.
-    clock = SimulationClock(factor=args.time_factor, real_time=time.monotonic)
+    # Resumed from the last reference point of the clock topic (then published), or followed with --follow-clock.
+    clock_store = KafkaClockStore(kafka_config, producer, topic=args.clock_topic)
+    reference, origin = start_clock(clock_store, speed=args.time_factor, follow=args.follow_clock)
+    clock = SimulationClock(reference)
+    log.info(
+        "Clock: %s (topic %s), %s at speed x%g%s",
+        origin,
+        args.clock_topic,
+        clock.now().isoformat(timespec="seconds"),
+        clock.speed,
+        "" if args.follow_clock else ", reference point published",
+    )
     fleet: dict[str, SimulatedTruck] = {
         truck.truck_id: truck
         for truck in generate_fleet(
@@ -151,15 +175,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     ids = list(fleet)
     log.info(
-        "Fleet of %d trucks (%s … %s, seed %d) in %d cities; time factor x%g from %s; "
+        "Fleet of %d trucks (%s … %s, seed %d) in %d cities; "
         "positions every %.1f s driving, %.1f s parked (real seconds), to %s",
         len(ids),
         ids[0],
         ids[-1],
         args.seed,
         len(cities),
-        clock.factor,
-        clock.now().isoformat(timespec="seconds"),
         args.driving_interval,
         args.parked_interval,
         POSITIONS_TOPIC,

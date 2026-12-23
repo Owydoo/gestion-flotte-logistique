@@ -62,6 +62,7 @@ processes:
     description: Simulated fleet publishing its positions to Kafka
     working_dir: simulator
     # Ten times as fast as real time, so that the fleet visibly moves (the simulator itself defaults to x1).
+    # The main fleet publishes the clock (topic clock), and resumes it at each start; trial fleets use --follow-clock.
     command: uv run simulator --time-factor 10
     depends_on:
       backend:

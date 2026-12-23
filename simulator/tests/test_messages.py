@@ -8,7 +8,8 @@ import pytest
 from pydantic import ValidationError
 from referencing import Registry, Resource
 
-from simulator.messages import TruckPosition, encode, truck_position_reported
+from simulator.clock import ClockReference
+from simulator.messages import TruckPosition, clock_set, decode_clock_set, encode, truck_position_reported
 
 SCHEMAS = Path(__file__).resolve().parents[2] / "contracts" / "schemas"
 
@@ -64,3 +65,64 @@ def test_contract_rejects_an_invalid_position():
     message["data"]["latitude"] = 123.0
 
     assert not validator().is_valid(message)
+
+
+# --- ClockSet ---------------------------------------------------------------
+
+CLOCK = ClockReference(
+    simulated_time=datetime(2026, 12, 23, 18, 0, tzinfo=UTC),
+    real_time=datetime(2026, 12, 23, 9, 0, tzinfo=UTC),
+    speed=10.0,
+)
+
+
+def test_encodes_the_reference_point_of_the_clock():
+    message_id = uuid.UUID("0b6b9a4e-58f4-4c55-9a52-7c0d1f6f6c11")
+
+    assert json.loads(encode(clock_set(CLOCK, message_id=message_id))) == {
+        "type": "ClockSet",
+        "version": 1,
+        "id": "0b6b9a4e-58f4-4c55-9a52-7c0d1f6f6c11",
+        "simulatedTime": "2026-12-23T18:00:00Z",
+        "data": {
+            "referenceSimulatedTime": "2026-12-23T18:00:00Z",
+            "referenceRealTime": "2026-12-23T09:00:00Z",
+            "speed": 10.0,
+        },
+    }
+
+
+def test_produced_clock_set_conforms_to_the_contract():
+    """Contract test: the bytes sent to the clock topic validate against contracts/schemas."""
+    message = json.loads(encode(clock_set(CLOCK)))
+
+    validator("envelope.v1.schema.json").validate(message)
+    validator("clock-set.v1.schema.json").validate(message)
+
+
+def test_a_clock_set_is_read_back_as_the_same_reference_point():
+    assert decode_clock_set(encode(clock_set(CLOCK))) == CLOCK
+
+
+def test_a_paused_clock_conforms_to_the_contract():
+    paused = ClockReference(CLOCK.simulated_time, CLOCK.real_time, speed=0)
+
+    validator("clock-set.v1.schema.json").validate(json.loads(encode(clock_set(paused))))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("speed", -1),
+        ("speed", "fast"),
+        ("referenceRealTime", ["2026-12-23T09:00:00Z"]),
+        ("referenceSimulatedTime", None),
+    ],
+)
+def test_contract_rejects_an_invalid_clock_set(field, value):
+    message = json.loads(encode(clock_set(CLOCK)))
+    message["data"][field] = value
+
+    assert not validator("clock-set.v1.schema.json").is_valid(message)
+    with pytest.raises(ValidationError):
+        decode_clock_set(json.dumps(message).encode("utf-8"))

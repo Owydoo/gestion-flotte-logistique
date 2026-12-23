@@ -1,8 +1,5 @@
 """Smoke test: the real simulator, Kafka and the backend work together."""
 
-import signal
-import subprocess
-import sys
 from collections.abc import Iterator
 
 import pytest
@@ -12,44 +9,16 @@ FLEET_SIZE = 3
 
 
 @pytest.fixture
-def running_simulator(truck_id, kafka_bootstrap_servers) -> Iterator[list[str]]:
-    """Runs the real simulator (the simulator package, installed in this project) for a small fleet of its own.
+def running_simulator(truck_id, run_simulator) -> Iterator[list[str]]:
+    """The real simulator for a small fleet of its own (`e2e-<uuid>-001…003`).
 
-    A dedicated id prefix (`e2e-<uuid>`) lets the test run next to the fleet started by `just up` (truck-001…020).
-    Yields the ids of the trucks. The simulator is stopped in every case, first with SIGTERM (it flushes and exits),
-    then killed.
+    It follows the shared clock (`--follow-clock`): it reads it, but never publishes to it, so that the clock of
+    the `just up` fleet is left as it is.
     """
-    id_prefix = truck_id
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "simulator.main",
-            "--id-prefix",
-            id_prefix,
-            "--fleet-size",
-            str(FLEET_SIZE),
-            "--bootstrap-servers",
-            kafka_bootstrap_servers,
-            "--driving-interval",
-            "0.5",
-            "--parked-interval",
-            "1",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        yield [f"{id_prefix}-{rank:03d}" for rank in range(1, FLEET_SIZE + 1)]
-    finally:
-        process.send_signal(signal.SIGTERM)
-        try:
-            output, _ = process.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            output, _ = process.communicate()
-        print(f"Simulator output:\n{output}")  # Shown by pytest when the test fails.
+    with run_simulator(
+        truck_id, FLEET_SIZE, "--follow-clock", "--driving-interval", "0.5", "--parked-interval", "1"
+    ) as trucks:
+        yield trucks
 
 
 def test_the_real_simulator_fleet_reaches_the_sse_stream_and_moves(position_stream, running_simulator, narrate):

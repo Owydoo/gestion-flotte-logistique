@@ -75,7 +75,7 @@ Lancés automatiquement, dans cet ordre :
 |---|---|---|---|
 | `infrastructure` | `docker compose up` (Kafka, PostgreSQL, Kafka UI) | tout de suite | Kafka et PostgreSQL sont *healthy* |
 | `backend` | `./gradlew bootRun` dans `backend/` | `infrastructure` est prêt | il répond sur `/api/tracking/positions` (jusqu'à 5 min pour la première compilation) |
-| `simulator` | `uv run simulator --time-factor 10` dans `simulator/` (horloge simulée dix fois plus rapide que le temps réel, pour que la flotte bouge à vue d'œil ; x1 par défaut hors de `just up`) | `backend` est prêt | — |
+| `simulator` | `uv run simulator --time-factor 10` dans `simulator/` (horloge simulée dix fois plus rapide que le temps réel, pour que la flotte bouge à vue d'œil ; x1 par défaut hors de `just up` ; l'heure simulée reprend au redémarrage, depuis le topic `clock`, et cette flotte publie l'horloge) | `backend` est prêt | — |
 | `web` | `npm install && npm start` dans `web/` | `backend` est prêt | il répond sur le port 4200 |
 
 À lancer à la demande (sélectionner, puis `F7`) ; le résultat s'affiche dans le panneau des logs :
@@ -166,7 +166,7 @@ $ just tail tracking.positions -c 1
 
 ## Les tests de bout en bout
 
-`just e2e`, ou `F7` sur le processus `e2e-tests`, lance trois tests sur l'environnement en cours. Ils jouent le rôle du simulateur : ils publient des positions dans Kafka, puis vérifient ce qui ressort du back-end, sans navigateur. Chaque test raconte ce qu'il fait sous sa ligne de résultat, avec le temps écoulé depuis son début :
+`just e2e`, ou `F7` sur le processus `e2e-tests`, lance quatre tests sur l'environnement en cours. Ils jouent le rôle du simulateur, ou lancent le vrai : ils publient des positions dans Kafka, puis vérifient ce qui ressort du back-end, sans navigateur. Aucun ne change l'horloge de la flotte de `just up` : le vrai simulateur y est lancé avec `--follow-clock`, ou avec son propre topic d'horloge. Chaque test raconte ce qu'il fait sous sa ligne de résultat, avec le temps écoulé depuis son début :
 
 ```text
 tests/test_smoke.py::test_the_real_simulator_fleet_reaches_the_sse_stream_and_moves PASSED [ 33%]
@@ -188,13 +188,14 @@ tests/test_truck_positions.py::test_sse_stream_pushes_a_reported_position PASSED
 
 | Test | Ce qu'il prouve |
 |---|---|
+| Reprise de l'horloge (`test_clock_restart.py`) | Le vrai simulateur, lancé deux fois de suite à x20 pour un camion en route (parti de Pau) avec son propre topic d'horloge (`e2e-clock-<uuid>`), reprend l'heure simulée au redémarrage : les positions du camion reviennent dans le flux temps réel en quelques secondes, et continuent de changer. Dure environ 25 s. |
 | Test de fumée (`test_smoke.py`) | Le **vrai** simulateur, lancé quelques secondes pour sa propre flotte de trois camions, alimente le flux temps réel : chacun des trois camions y arrive, et au moins un camion en route y change de position. |
 | API REST (`test_truck_positions.py`) | Une position publiée dans Kafka est enregistrée par le back-end et renvoyée par `GET /api/tracking/positions`. |
 | Flux SSE (`test_truck_positions.py`) | Une position publiée dans Kafka est poussée dans le flux temps réel en une seconde environ, comme pour la carte. |
 
 Dans l'interface process-compose, le processus passe à `Completed` à la fin des tests : c'est une tâche qui se termine, pas un service. Le code de sortie (`EXIT CODE`) vaut `0` si tous les tests passent.
 
-Chaque lancement laisse **cinq camions `e2e-…`** en base, qui apparaissent sur la carte : les trois du vrai simulateur (qui s'arrête au bout de quelques secondes), là où ils se trouvaient à son arrêt (garés dans leur ville, ou quelque part sur leur trajet pour les deux camions partis en route), un à Paris et un à Grenoble. Les tests de scénario placent leur camion dans une ville différente pour qu'ils ne se superposent pas. Voir le [dépannage](#dépannage) pour les effacer. Le détail des tests est dans [`e2e/README.md`](../../e2e/README.md).
+Chaque lancement laisse **six camions `e2e-…`** en base, qui apparaissent sur la carte : les trois du test de fumée (qui s'arrête au bout de quelques secondes), là où ils se trouvaient à son arrêt (garés dans leur ville, ou quelque part sur leur trajet pour les deux camions partis en route), celui du test de reprise de l'horloge, sur la route au départ de Pau, un à Paris et un à Grenoble. Il laisse aussi un petit topic `e2e-clock-<uuid>` dans Kafka, sans effet sur l'environnement. Les tests de scénario placent leur camion dans une ville différente pour qu'ils ne se superposent pas. Voir le [dépannage](#dépannage) pour les effacer. Le détail des tests est dans [`e2e/README.md`](../../e2e/README.md).
 
 ## Dépannage
 
@@ -216,7 +217,7 @@ Pour lancer chaque partie à la main, chacune dans son terminal :
 ```bash
 docker compose up -d --wait                       # infrastructure
 cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home ./gradlew bootRun
-cd simulator && uv run simulator --time-factor 10   # comme dans just up (x1 sans l'option)
+cd simulator && uv run simulator --time-factor 10   # comme dans just up (x1 sans l'option) ; publie l'horloge dans `clock`
 cd web && npm install && npm start
 ```
 

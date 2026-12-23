@@ -1,6 +1,17 @@
+import json
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
-from simulator.main import parse_args
+from simulator.behaviour import Parked, TruckState
+from simulator.cities import load_cities
+from simulator.clock import SimulationClock
+from simulator.fleet import SimulatedTruck
+from simulator.main import parse_args, publish_due
+from simulator.schedule import PublishSchedule
+
+START = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
+LYON = load_cities().named("Lyon")
 
 
 def test_defaults_simulate_truck_001_to_020_with_a_fixed_seed():
@@ -48,3 +59,61 @@ def test_former_options_are_gone(removed):
 def test_rejects_invalid_values(invalid):
     with pytest.raises(SystemExit):
         parse_args(invalid)
+
+
+def test_time_factor_defaults_to_real_time():
+    assert parse_args([]).time_factor == 1.0
+
+
+def test_time_factor_is_read():
+    assert parse_args(["--time-factor", "10"]).time_factor == 10.0
+    assert parse_args(["--time-factor", "0.5"]).time_factor == 0.5
+
+
+@pytest.mark.parametrize("factor", ["0", "-2"])
+def test_rejects_a_time_factor_that_is_not_positive(factor):
+    with pytest.raises(SystemExit):
+        parse_args(["--time-factor", factor])
+
+
+class FakeRealTime:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class RecordingProducer:
+    """Records what would be sent to Kafka."""
+
+    def __init__(self) -> None:
+        self.messages: list[tuple[str, bytes, bytes]] = []
+
+    def produce(self, topic: str, key: bytes, value: bytes) -> None:
+        self.messages.append((topic, key, value))
+
+    def poll(self, timeout: float) -> int:
+        return 0
+
+
+def test_published_messages_carry_the_simulated_time_of_the_clock():
+    real_time = FakeRealTime()
+    clock = SimulationClock(factor=10, simulated_start=START, real_time=real_time)
+    fleet = {"truck-001": SimulatedTruck("truck-001", Parked(LYON))}
+    schedule = PublishSchedule(list(fleet), start=real_time())
+    producer = RecordingProducer()
+
+    real_time.advance(60)  # Ten simulated minutes later.
+    states, published = publish_due(producer, fleet, schedule, clock, now=real_time())
+
+    assert published == 1
+    assert states["truck-001"] == TruckState(position=LYON.location, driving=False)
+    [(topic, key, value)] = producer.messages
+    message = json.loads(value)
+    assert (topic, key) == ("tracking.positions", b"truck-001")
+    assert datetime.fromisoformat(message["simulatedTime"]) == START + timedelta(minutes=10)
+    assert message["data"]["truckId"] == "truck-001"

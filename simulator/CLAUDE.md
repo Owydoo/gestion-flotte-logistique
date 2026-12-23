@@ -1,11 +1,12 @@
 # Simulateur — repères pour Claude
 
-Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flotte de 20 camions (`truck-001` à `truck-020`), qui circulent au hasard entre villes françaises voisines (garés 30 min à 2 h, puis 70 km/h en ligne droite ; la moitié en route au démarrage), publie ses positions dans `tracking.positions` (clé = identifiant du camion), toutes les secondes réelles en route et toutes les 10 secondes à l'arrêt. Un seul processus, un seul producteur Kafka. Temps réel pour l'instant. À terme : horloge simulée, commandes et conducteurs (voir `docs/03-architecture.md`).
+Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flotte de 20 camions (`truck-001` à `truck-020`), qui circulent au hasard entre villes françaises voisines (garés 30 min à 2 h, puis 70 km/h en ligne droite ; la moitié en route au démarrage), publie ses positions dans `tracking.positions` (clé = identifiant du camion), toutes les secondes réelles en route et toutes les 10 secondes à l'arrêt. Un seul processus, un seul producteur Kafka. Une horloge simulée interne (`--time-factor`, x1 par défaut, x10 dans `just up`) : le comportement des camions et `simulatedTime` suivent l'heure simulée, les intervalles d'envoi restent en secondes réelles. À terme : horloge diffusée par Kafka (`HorlogeRéglée`), commandes et conducteurs (voir `docs/03-architecture.md`).
 
 ## Structure
 
 - `src/simulator/main.py` : point d'entrée, couche fine (options, assemblage, boucle de publication, arrêt propre).
 - `src/simulator/cities.py` : villes et voisines (< 300 km), lues depuis `src/simulator/data/cities.json` (fichier de données versionné, livré avec le paquet).
+- `src/simulator/clock.py` : `SimulationClock`, l'horloge simulée (point de référence pris au démarrage + facteur d'accélération ; temps réel injectable). Non diffusée pour l'instant.
 - `src/simulator/geo.py` : `GeoPoint` et distance à vol d'oiseau.
 - `src/simulator/behaviour.py` : comportement d'un camion (`TruckBehaviour` : position et « roule ou non » à une heure simulée) ; `Wandering` (circule au hasard entre voisines, tirages paresseux depuis le générateur du camion), et `Parked` (garé pour toujours, utile aux tests).
 - `src/simulator/fleet.py` : génération déterministe de la flotte (villes de départ tirées sans remise, camions de rang impair en route au démarrage, un générateur aléatoire par camion dérivé de la graine et du rang).
@@ -16,7 +17,7 @@ Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flott
 
 ## Options
 
-`--fleet-size` (20), `--id-prefix` (`truck`), `--seed` (42 : même graine, même flotte), `--driving-interval` (1.0 s), `--parked-interval` (10.0 s), `--bootstrap-servers` (`localhost:9092`).
+`--fleet-size` (20), `--id-prefix` (`truck`), `--seed` (42 : même graine, même flotte), `--driving-interval` (1.0 s), `--parked-interval` (10.0 s), `--time-factor` (1.0 : temps réel ; 10 dans `just up` ; strictement positif), `--bootstrap-servers` (`localhost:9092`).
 
 ## Commandes
 
@@ -30,4 +31,5 @@ Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flott
 - `localhost` est d'abord résolu en IPv6 (`::1`), que Colima ne sert pas : la première connexion à Kafka prend quelques secondes. `broker.address.family: v4` dans la configuration du producteur l'évite (déjà fait dans `main.py`, `e2e/` et `just tail`).
 - Appeler `producer.poll(0)` après chaque `produce`, et `flush()` à l'arrêt (SIGTERM), sinon des messages restent en attente.
 - `TruckBehaviour.state_at` ne doit jamais être appelé avec une heure antérieure à l'appel précédent : `Wandering` avance ses étapes et ne revient pas en arrière. Dans les tests, parcourir le temps une seule fois, vers l'avant.
+- Les intervalles d'envoi sont en secondes **réelles**, les durées des camions (garés 30 min à 2 h, 70 km/h) en temps **simulé** : à x10, un camion en route avance d'environ 200 m entre deux positions. Ne pas mélanger `time.monotonic()` (planification) et `clock.now()` (comportement, messages).
 - Le flux SSE du back-end ne pousse que les positions qui ont changé : un camion garé n'y apparaît qu'à sa première position, même s'il publie toutes les 10 s.

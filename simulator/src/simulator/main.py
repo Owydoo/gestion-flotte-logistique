@@ -6,12 +6,14 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
+from typing import Protocol
 
 from confluent_kafka import Producer
 
 from simulator.behaviour import TruckState
 from simulator.cities import load_cities
+from simulator.clock import DEFAULT_TIME_FACTOR, SimulationClock
 from simulator.fleet import DEFAULT_FLEET_SIZE, DEFAULT_ID_PREFIX, DEFAULT_SEED, SimulatedTruck, generate_fleet
 from simulator.messages import TruckPosition, encode, truck_position_reported
 from simulator.routes import StraightLineRouteCalculator
@@ -23,7 +25,15 @@ SUMMARY_EVERY_SECONDS = 60.0
 log = logging.getLogger("simulator")
 
 
-def publish_position(producer: Producer, truck_id: str, state: TruckState, simulated_time: datetime) -> None:
+class MessageProducer(Protocol):
+    """The part of the Kafka producer the publication uses, so that tests replace it with a fake."""
+
+    def produce(self, topic: str, key: bytes, value: bytes) -> None: ...
+
+    def poll(self, timeout: float) -> int: ...
+
+
+def publish_position(producer: MessageProducer, truck_id: str, state: TruckState, simulated_time: datetime) -> None:
     position = TruckPosition(truck_id, state.position.latitude, state.position.longitude)
     message = truck_position_reported(position, simulated_time=simulated_time)
     producer.produce(POSITIONS_TOPIC, key=truck_id.encode("utf-8"), value=encode(message))
@@ -33,6 +43,25 @@ def publish_position(producer: Producer, truck_id: str, state: TruckState, simul
 
 def _driving_in(states: dict[str, TruckState]) -> Callable[[str], bool]:
     return lambda truck_id: states[truck_id].driving
+
+
+def publish_due(
+    producer: MessageProducer,
+    fleet: dict[str, SimulatedTruck],
+    schedule: PublishSchedule,
+    clock: SimulationClock,
+    now: float,
+) -> tuple[dict[str, TruckState], int]:
+    """Publishes the trucks due at the real time `now`, in their state at the current simulated time.
+
+    Returns the states of the whole fleet and the number of positions published.
+    """
+    simulated_time = clock.now()
+    states = {truck_id: truck.state_at(simulated_time) for truck_id, truck in fleet.items()}
+    due = schedule.due(now, _driving_in(states))
+    for truck_id in due:
+        publish_position(producer, truck_id, states[truck_id], simulated_time)
+    return states, len(due)
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -57,11 +86,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_PARKED_INTERVAL_SECONDS,
         help="real seconds between two positions of a parked truck",
     )
+    parser.add_argument(
+        "--time-factor",
+        type=float,
+        default=DEFAULT_TIME_FACTOR,
+        help="how many times faster than real time the simulated clock runs (10: ten simulated seconds per second)",
+    )
     args = parser.parse_args(argv)
     if args.fleet_size < 1:
         parser.error("--fleet-size must be at least 1")
     if args.driving_interval <= 0 or args.parked_interval <= 0:
         parser.error("intervals must be positive")
+    if not args.time_factor > 0:
+        parser.error("--time-factor must be positive")
     return args
 
 
@@ -79,7 +116,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
     cities = load_cities()
-    # No simulated clock yet: simulated time is the real time.
+    # One clock for the whole simulator: behaviours and messages follow it; publications stay in real time.
+    clock = SimulationClock(factor=args.time_factor, real_time=time.monotonic)
     fleet: dict[str, SimulatedTruck] = {
         truck.truck_id: truck
         for truck in generate_fleet(
@@ -88,17 +126,20 @@ def main(argv: Sequence[str] | None = None) -> None:
             seed=args.seed,
             cities=cities,
             route_calculator=StraightLineRouteCalculator(),
-            start=datetime.now(UTC),
+            start=clock.now(),
         )
     }
     ids = list(fleet)
     log.info(
-        "Fleet of %d trucks (%s … %s, seed %d) in %d cities; positions every %.1f s driving, %.1f s parked, to %s",
+        "Fleet of %d trucks (%s … %s, seed %d) in %d cities; time factor x%g from %s; "
+        "positions every %.1f s driving, %.1f s parked (real seconds), to %s",
         len(ids),
         ids[0],
         ids[-1],
         args.seed,
         len(cities),
+        clock.factor,
+        clock.now().isoformat(timespec="seconds"),
         args.driving_interval,
         args.parked_interval,
         POSITIONS_TOPIC,
@@ -110,13 +151,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     published = 0
     next_summary = time.monotonic()  # A first summary at once, then every minute.
     while not stop.is_set():
-        simulated_time = datetime.now(UTC)
-        states = {truck_id: truck.state_at(simulated_time) for truck_id, truck in fleet.items()}
-        driving = _driving_in(states)
         now = time.monotonic()
-        for truck_id in schedule.due(now, driving):
-            publish_position(producer, truck_id, states[truck_id], simulated_time)
-            published += 1
+        states, count = publish_due(producer, fleet, schedule, clock, now)
+        published += count
+        driving = _driving_in(states)
         if now >= next_summary:
             on_the_road = sum(state.driving for state in states.values())
             log.info(

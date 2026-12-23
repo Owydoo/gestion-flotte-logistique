@@ -40,7 +40,7 @@ flowchart LR
 | Brique | Dossier | Rôle aujourd'hui |
 |---|---|---|
 | Contrats | `contracts/` | Décrivent les messages Kafka (AsyncAPI, JSON Schema). Source de vérité : le code des messages est généré depuis ces fichiers. |
-| Simulateur | `simulator/` | Joue le monde extérieur : une flotte de 20 camions (`truck-001` à `truck-020`) qui circulent au hasard entre villes françaises voisines, et publient leur position toutes les secondes en route, toutes les 10 secondes à l'arrêt. |
+| Simulateur | `simulator/` | Joue le monde extérieur : une flotte de 20 camions (`truck-001` à `truck-020`) qui circulent au hasard entre villes françaises voisines, et publient leur position toutes les secondes en route, toutes les 10 secondes à l'arrêt (secondes réelles) ; leur horloge simulée va dix fois plus vite que le temps réel dans `just up`. |
 | Kafka | `compose.yaml` | Transporte les messages. Topic `tracking.positions`, clé = identifiant du camion. |
 | Back-end | `backend/` | Module Suivi : reçoit les positions, garde la dernière de chaque camion, les sert en REST et en temps réel (SSE). |
 | PostgreSQL | `compose.yaml` | Stocke la dernière position de chaque camion (schéma `tracking`, table `truck_position`). |
@@ -82,6 +82,7 @@ sequenceDiagram
 ### 1. Le simulateur publie la position
 
 - `simulator/src/simulator/fleet.py` génère la flotte au démarrage, de façon déterministe (graine fixe par défaut) : chaque camion part d'une ville tirée parmi la quarantaine de `simulator/src/simulator/data/cities.json`, la moitié déjà en route. Ensuite, chacun circule au hasard (`Wandering`) : garé de 30 min à 2 h, puis 70 km/h en ligne droite vers une ville voisine (à moins de 300 km). Le comportement d'un camion (où il est, s'il roule) est caché derrière l'interface `TruckBehaviour` (`behaviour.py`), et le calcul de trajet derrière `Route` et `RouteCalculator` (`routes.py`).
+- `simulator/src/simulator/clock.py` donne l'heure simulée : un point de référence pris au démarrage et un facteur d'accélération (`--time-factor`, 1 par défaut, 10 dans `just up`). Le comportement des camions avance selon cette heure ; à x10, une heure garée dure six minutes réelles et un camion en route avance d'environ 200 m par seconde réelle. L'horloge n'est pas encore diffusée par Kafka.
 - `simulator/src/simulator/schedule.py` dit quels camions doivent publier : toutes les 10 secondes pour un camion garé, toutes les secondes en route, avec des envois décalés d'un camion à l'autre ; le rythme change dès qu'un camion part ou arrive.
 - `simulator/src/simulator/messages.py` construit le message avec les modèles Pydantic **générés** depuis `contracts/` (`simulator/src/simulator/generated/`).
 - `simulator/src/simulator/main.py` fait tourner une seule boucle, avec un seul producteur Kafka pour toute la flotte : il publie les positions dues dans le topic `tracking.positions`, avec l'identifiant du camion comme clé.
@@ -102,7 +103,7 @@ Exemple de message, tel que l'affiche `just tail` :
 }
 ```
 
-Tous les messages ont la même enveloppe (`type`, `version`, `id`, `simulatedTime`, `data`). `simulatedTime` contient pour l'instant l'heure réelle : l'horloge simulée n'existe pas encore.
+Tous les messages ont la même enveloppe (`type`, `version`, `id`, `simulatedTime`, `data`). `simulatedTime` contient l'heure simulée de l'horloge interne du simulateur, au moment de l'état publié : dans `just up`, elle avance dix fois plus vite que l'heure réelle.
 
 ### 2. Le back-end reçoit et enregistre la position
 

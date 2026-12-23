@@ -75,7 +75,7 @@ Lancés automatiquement, dans cet ordre :
 |---|---|---|---|
 | `infrastructure` | `docker compose up` (Kafka, PostgreSQL, Kafka UI) | tout de suite | Kafka et PostgreSQL sont *healthy* |
 | `backend` | `./gradlew bootRun` dans `backend/` | `infrastructure` est prêt | il répond sur `/api/tracking/positions` (jusqu'à 5 min pour la première compilation) |
-| `simulator` | `uv run simulator` dans `simulator/` | `backend` est prêt | — |
+| `simulator` | `uv run simulator --time-factor 10` dans `simulator/` (horloge simulée dix fois plus rapide que le temps réel, pour que la flotte bouge à vue d'œil ; x1 par défaut hors de `just up`) | `backend` est prêt | — |
 | `web` | `npm install && npm start` dans `web/` | `backend` est prêt | il répond sur le port 4200 |
 
 À lancer à la demande (sélectionner, puis `F7`) ; le résultat s'affiche dans le panneau des logs :
@@ -216,7 +216,7 @@ Pour lancer chaque partie à la main, chacune dans son terminal :
 ```bash
 docker compose up -d --wait                       # infrastructure
 cd backend && JAVA_HOME=/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home ./gradlew bootRun
-cd simulator && uv run simulator
+cd simulator && uv run simulator --time-factor 10   # comme dans just up (x1 sans l'option)
 cd web && npm install && npm start
 ```
 

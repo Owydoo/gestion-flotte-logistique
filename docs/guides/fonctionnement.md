@@ -2,7 +2,7 @@
 
 Ce guide explique comment les briques du projet travaillent ensemble aujourd'hui, en suivant le trajet d'une position de camion, du simulateur jusqu'à la carte. Pour l'architecture cible et les décisions, voir [03-architecture.md](../03-architecture.md) ; pour lancer et piloter le projet, voir le [poste de pilotage](poste-de-pilotage.md).
 
-> **État** : le [squelette de bout en bout](../features/squelette-bout-en-bout.md) est en place. Un seul camion, `truck-001`, roule entre Lyon et Grenoble. Seul le module Suivi (`tracking`) du back-end existe ; les modules Flotte et Commandes, l'horloge simulée et le parcours des commandes viendront ensuite.
+> **État** : le [squelette de bout en bout](../features/squelette-bout-en-bout.md) et la [flotte simulée](../features/flotte-simulee.md) sont en place. Vingt camions, `truck-001` à `truck-020`, circulent sur les routes entre une quarantaine de villes françaises, avec une horloge simulée accélérée (x10 dans `just up`). Seul le module Suivi (`tracking`) du back-end existe ; les modules Flotte et Commandes et le parcours des commandes viendront ensuite.
 
 ## Les briques
 
@@ -151,7 +151,7 @@ Des tests **ArchUnit** vérifient à chaque build que ces règles de dépendance
 - `web/src/app/map/fleet-map.ts` affiche la carte **MapLibre GL** avec le fond **OpenFreeMap** et dessine les camions dans un calque GeoJSON, mis à jour à chaque changement des positions.
 - Le serveur de développement Angular relaie `/api` vers le back-end (`web/proxy.conf.json`) : le navigateur ne parle qu'au port 4200.
 
-![Carte de l'application web : truck-001 près de Lyon, en direct](../images/carte-web.jpg)
+![Carte de l'application web, en direct (capture du squelette de bout en bout, avec un seul camion)](../images/carte-web.jpg)
 
 > MapLibre décode les tuiles vectorielles et le GeoJSON dans un *web worker* (`maplibre-gl-worker.mjs`), copié comme asset par `angular.json` et déclaré avec `setWorkerUrl`. Sans lui, la carte n'affiche que le relief, sans routes ni camions.
 

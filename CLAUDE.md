@@ -3,7 +3,7 @@
 ## Contexte du projet
 
 Application de gestion de flotte logistique : véhicules, chauffeurs, tournées, maintenance.
-Le squelette de bout en bout est en place (voir « Fonctionnalités livrées »). Tout se lance avec `just up` ; `just check` vérifie vite une modification (formatage et tests sans Docker), `just test` lance tous les tests, `just e2e` les tests de bout en bout sur l'environnement lancé, `just fmt` formate le code. Un hook formate chaque fichier modifié par Claude (`.claude/hooks/format-file.sh`).
+Le squelette de bout en bout et la flotte simulée sont en place (voir « Fonctionnalités livrées »). Tout se lance avec `just up` ; `just check` vérifie vite une modification (formatage et tests sans Docker), `just test` lance tous les tests, `just e2e` les tests de bout en bout sur l'environnement lancé, `just fmt` formate le code. Un hook formate chaque fichier modifié par Claude (`.claude/hooks/format-file.sh`).
 
 Documentation de référence, à lire avant de travailler :
 
@@ -68,3 +68,4 @@ Git est la source de vérité entre les deux :
 ## Fonctionnalités livrées
 
 - [Squelette de bout en bout](docs/features/squelette-bout-en-bout.md) — un camion simulé roule sur la carte, de Kafka au web
+- [Flotte simulée](docs/features/flotte-simulee.md) — vingt camions circulent sur les routes de France, horloge accélérée

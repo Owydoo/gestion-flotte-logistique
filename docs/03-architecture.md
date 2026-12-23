@@ -332,6 +332,7 @@ Décisions prises le 2026-12-22.
 ## Prochaines étapes
 
 1. ✅ **Squelette de bout en bout** (livré le 2026-12-22, voir [la page de la fonctionnalité](features/squelette-bout-en-bout.md)) : un camion simulé envoie sa position, qui passe par Kafka et le module Suivi, puis s'affiche sur la carte. Il a mis en place `contracts/`, `compose.yaml`, le poste de pilotage, les trois applications et les premiers tests de bout en bout.
+   ✅ **Flotte simulée** (livrée le 2026-12-23, voir [la page de la fonctionnalité](features/flotte-simulee.md)) : vingt camions circulent sur les routes entre une quarantaine de villes, avec une horloge simulée accélérée, publiée dans `clock` et reprise au redémarrage.
 2. **Workspace Claude** : une fois le squelette en place,
    - enrichir le `CLAUDE.md` (stack, commandes pour lancer et tester chaque partie, règles d'architecture), éventuellement avec un `CLAUDE.md` par sous-dossier ;
    - ajouter un dossier `.claude/` versionné : permissions préautorisées pour les commandes courantes, hooks (formatage, tests), skills ou commandes du projet ;

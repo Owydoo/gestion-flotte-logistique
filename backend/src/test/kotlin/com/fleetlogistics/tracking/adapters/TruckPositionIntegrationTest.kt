@@ -33,20 +33,33 @@ class TruckPositionIntegrationTest {
 
     @Test
     fun `a reported position is stored, then updated, one row per truck`() {
-        publish(id = "6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a01", time = "2026-12-22T10:00:00Z", latitude = 45.7578, longitude = 4.8320)
+        publish(
+            id = "6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a01",
+            time = "2026-12-22T10:00:00Z",
+            latitude = 45.7578,
+            longitude = 4.8320,
+        )
 
         await atMost Duration.ofSeconds(30) untilAsserted {
             assertEquals(45.7578, latitudeOf("truck-it-1"))
         }
 
-        publish(id = "6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a02", time = "2026-12-22T10:00:10Z", latitude = 48.8566, longitude = 2.3522)
+        publish(
+            id = "6f1c1f0e-1d6b-4c8e-9a43-1f0f3f6b2a02",
+            time = "2026-12-22T10:00:10Z",
+            latitude = 48.8566,
+            longitude = 2.3522,
+        )
 
         await atMost Duration.ofSeconds(30) untilAsserted {
             assertEquals(48.8566, latitudeOf("truck-it-1"))
         }
         assertEquals(
             1,
-            jdbcTemplate.queryForObject("select count(*) from tracking.truck_position where truck_id = 'truck-it-1'", Int::class.java),
+            jdbcTemplate.queryForObject(
+                "select count(*) from tracking.truck_position where truck_id = 'truck-it-1'",
+                Int::class.java,
+            ),
         )
 
         mockMvc.get("/api/tracking/positions").andExpect {
@@ -64,7 +77,10 @@ class TruckPositionIntegrationTest {
         kafkaTemplate.send(TrackingTopics.POSITIONS, "truck-it-1", payload).get()
     }
 
-    private fun latitudeOf(truckId: String): Double? =
-        jdbcTemplate.queryForList("select latitude from tracking.truck_position where truck_id = ?", Double::class.java, truckId)
-            .firstOrNull()
+    private fun latitudeOf(truckId: String): Double? = jdbcTemplate.queryForList(
+        "select latitude from tracking.truck_position where truck_id = ?",
+        Double::class.java,
+        truckId,
+    )
+        .firstOrNull()
 }

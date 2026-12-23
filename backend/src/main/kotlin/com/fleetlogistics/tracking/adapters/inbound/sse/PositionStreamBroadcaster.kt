@@ -19,9 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * a comment is sent instead, so that proxies keep the connection open and dead clients are detected.
  */
 @Component
-class PositionStreamBroadcaster(
-    private val takeChangedPositions: TakeChangedPositions,
-) {
+class PositionStreamBroadcaster(private val takeChangedPositions: TakeChangedPositions) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val emitters = CopyOnWriteArrayList<SseEmitter>()
     private var idleTicks = 0 // Only touched by the scheduler thread.

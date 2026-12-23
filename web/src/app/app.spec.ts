@@ -35,12 +35,21 @@ describe('App', () => {
 
     TestBed.inject(HttpTestingController)
       .expectOne('/api/tracking/positions')
-      .flush([{ truckId: 'truck-001', latitude: 45.7578, longitude: 4.832, reportedAt: '2026-12-22T10:00:00Z' }]);
+      .flush([
+        {
+          truckId: 'truck-001',
+          latitude: 45.7578,
+          longitude: 4.832,
+          reportedAt: '2026-12-22T10:00:00Z',
+        },
+      ]);
     await fixture.whenStable();
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.count')?.textContent).toContain('1 camion');
-    const map = fixture.debugElement.children.find((el) => el.componentInstance instanceof FleetMapStub);
+    const map = fixture.debugElement.children.find(
+      (el) => el.componentInstance instanceof FleetMapStub,
+    );
     expect(map?.componentInstance.positions()).toHaveLength(1);
   });
 
@@ -49,7 +58,14 @@ describe('App', () => {
     fixture.detectChanges();
     TestBed.inject(HttpTestingController)
       .expectOne('/api/tracking/positions')
-      .flush([{ truckId: 'truck-001', latitude: 45.7578, longitude: 4.832, reportedAt: '2026-12-22T10:00:00Z' }]);
+      .flush([
+        {
+          truckId: 'truck-001',
+          latitude: 45.7578,
+          longitude: 4.832,
+          reportedAt: '2026-12-22T10:00:00Z',
+        },
+      ]);
 
     FakeEventSource.latest().open();
     FakeEventSource.latest().emit('positions', [
@@ -59,7 +75,9 @@ describe('App', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.live')?.textContent).toContain('En direct');
-    const map = fixture.debugElement.children.find((el) => el.componentInstance instanceof FleetMapStub);
+    const map = fixture.debugElement.children.find(
+      (el) => el.componentInstance instanceof FleetMapStub,
+    );
     expect(map?.componentInstance.positions()).toEqual([
       { truckId: 'truck-001', latitude: 45.7, longitude: 4.9, reportedAt: '2026-12-22T10:00:01Z' },
     ]);

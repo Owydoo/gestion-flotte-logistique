@@ -16,6 +16,7 @@ plugins {
 	id("org.springframework.boot") version "4.2.1"
 	id("io.spring.dependency-management") version "1.1.7"
 	kotlin("plugin.jpa") version "2.4.21"
+	id("com.diffplug.spotless") version "8.12.0"
 }
 
 group = "com.fleetlogistics"
@@ -84,6 +85,22 @@ sourceSets.main {
 kotlin {
 	compilerOptions {
 		freeCompilerArgs.addAll("-Xjsr305=strict")
+	}
+}
+
+// Kotlin formatting with ktlint (IntelliJ IDEA style, the least intrusive one); `check` fails on unformatted code.
+// `./gradlew spotlessApply` formats everything; `-PspotlessIdeHook=<file>` formats one file (Claude Code hook).
+spotless {
+	kotlin {
+		target("src/**/*.kt")
+		ktlint("1.8.0").editorConfigOverride(
+			mapOf(
+				"ktlint_code_style" to "intellij_idea",
+				"max_line_length" to "120",
+				// ArchUnit rules are properties named in backticks (`domain depends only on itself`).
+				"ktlint_standard_property-naming" to "disabled",
+			),
+		)
 	}
 }
 

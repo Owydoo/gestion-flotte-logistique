@@ -13,4 +13,4 @@ Tests pytest, sans navigateur, **sur l'environnement en cours** (`just up`) : il
 ## Commandes
 
 - `uv run pytest` (ou `just e2e` à la racine) ; `uv run pytest -k sse` pour un seul test.
-- Les camions `e2e-…` restent en base et apparaissent sur la carte ; ne pas effacer les données de l'utilisateur sans lui demander.
+- Les camions `e2e-…` restent en base et apparaissent sur la carte ; `just clean-e2e` les efface, à lancer seulement si l'utilisateur le demande.

@@ -8,12 +8,9 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 
 @Repository
-class JpaTruckTrackingRepository(
-    private val jpaRepository: TruckPositionJpaRepository,
-) : TruckTrackingRepository {
+class JpaTruckTrackingRepository(private val jpaRepository: TruckPositionJpaRepository) : TruckTrackingRepository {
 
-    override fun findById(truckId: TruckId): TruckTracking? =
-        jpaRepository.findByIdOrNull(truckId.value)?.toDomain()
+    override fun findById(truckId: TruckId): TruckTracking? = jpaRepository.findByIdOrNull(truckId.value)?.toDomain()
 
     override fun save(tracking: TruckTracking) {
         jpaRepository.save(tracking.toEntity())

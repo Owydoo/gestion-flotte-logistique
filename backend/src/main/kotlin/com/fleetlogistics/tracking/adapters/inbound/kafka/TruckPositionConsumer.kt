@@ -13,10 +13,7 @@ import tools.jackson.module.kotlin.readValue
 
 /** Reads `TruckPositionReported` messages, deserialized into the class generated from `contracts/schemas`. */
 @Component
-class TruckPositionConsumer(
-    private val reportTruckPosition: ReportTruckPosition,
-    private val jsonMapper: JsonMapper,
-) {
+class TruckPositionConsumer(private val reportTruckPosition: ReportTruckPosition, private val jsonMapper: JsonMapper) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @KafkaListener(topics = [TrackingTopics.POSITIONS], groupId = "backend-tracking")

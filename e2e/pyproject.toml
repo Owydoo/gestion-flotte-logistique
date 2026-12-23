@@ -25,5 +25,11 @@ dev = [
     "httpx>=0.29.0",
     "httpx-sse>=0.4.3",
     "pytest>=9.2.0",
+    "ruff>=0.17.8",
     "simulator",
 ]
+
+# Formatting and lint (`uv run ruff format`, `uv run ruff check`); generated code is left as generated.
+[tool.ruff]
+line-length = 120
+extend-exclude = ["src/simulator/generated"]

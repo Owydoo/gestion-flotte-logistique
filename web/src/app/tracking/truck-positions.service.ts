@@ -37,7 +37,11 @@ export class TruckPositionsService {
     if (this.stream) return;
     this.load();
     let interrupted = false;
-    this.stream = serverSentEvents<TruckPosition[]>(this.createEventSource, POSITIONS_STREAM_URL, POSITIONS_EVENT)
+    this.stream = serverSentEvents<TruckPosition[]>(
+      this.createEventSource,
+      POSITIONS_STREAM_URL,
+      POSITIONS_EVENT,
+    )
       .pipe(
         retry({
           delay: () => {

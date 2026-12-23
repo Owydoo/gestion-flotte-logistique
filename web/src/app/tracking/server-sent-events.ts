@@ -2,10 +2,13 @@ import { InjectionToken } from '@angular/core';
 import { Observable } from 'rxjs';
 
 /** Creates the browser EventSource; replaced by a fake in unit tests (no EventSource in jsdom). */
-export const EVENT_SOURCE_FACTORY = new InjectionToken<(url: string) => EventSource>('EVENT_SOURCE_FACTORY', {
-  providedIn: 'root',
-  factory: () => (url: string) => new EventSource(url),
-});
+export const EVENT_SOURCE_FACTORY = new InjectionToken<(url: string) => EventSource>(
+  'EVENT_SOURCE_FACTORY',
+  {
+    providedIn: 'root',
+    factory: () => (url: string) => new EventSource(url),
+  },
+);
 
 export type ServerSentEvent<T> = { type: 'open' } | { type: 'message'; data: T };
 
@@ -27,12 +30,16 @@ export function serverSentEvents<T>(
     const onOpen = () => subscriber.next({ type: 'open' });
     const onMessage = (event: Event) => {
       try {
-        subscriber.next({ type: 'message', data: JSON.parse((event as MessageEvent<string>).data) as T });
+        subscriber.next({
+          type: 'message',
+          data: JSON.parse((event as MessageEvent<string>).data) as T,
+        });
       } catch (error) {
         subscriber.error(error);
       }
     };
-    const onError = () => subscriber.error(new Error(`Server-sent events stream ${url} interrupted`));
+    const onError = () =>
+      subscriber.error(new Error(`Server-sent events stream ${url} interrupted`));
 
     source.addEventListener('open', onOpen);
     source.addEventListener(eventName, onMessage);

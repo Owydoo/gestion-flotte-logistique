@@ -11,13 +11,13 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from typing import Self
 
 import httpx
 import pytest
 from confluent_kafka import KafkaException, Producer
 from confluent_kafka.admin import AdminClient
 from httpx_sse import connect_sse
-
 from simulator.generated.truck_position_reported_v1_schema import Data, TruckPositionReported
 
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get("E2E_KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
@@ -82,7 +82,9 @@ def running_environment() -> None:
     problems = [problem for problem in (_backend_problem(), _kafka_problem()) if problem]
     if problems:
         pytest.exit(
-            "The environment is not running: " + "; ".join(problems) + ". Start it with `just up`, then run `just e2e`.",
+            "The environment is not running: "
+            + "; ".join(problems)
+            + ". Start it with `just up`, then run `just e2e`.",
             returncode=1,
         )
 
@@ -193,7 +195,7 @@ class PositionStream:
         self._error: BaseException | None = None
         self._thread = threading.Thread(target=self._listen, name="sse-listener", daemon=True)
 
-    def __enter__(self) -> "PositionStream":
+    def __enter__(self) -> Self:
         self._thread.start()
         # Waits for the response headers: from then on, the backend sends every new position to this stream.
         if not self._opened.wait(ENVIRONMENT_CHECK_TIMEOUT_SECONDS) or self._error:
@@ -214,7 +216,7 @@ class PositionStream:
                     if event.event == "positions":
                         for position in event.json():
                             self._positions.put(position)
-        except Exception as error:  # Reported to the test, unless the stream is being closed.
+        except Exception as error:  # noqa: BLE001 — any error is reported to the test, unless the stream is closing.
             if not self._closing.is_set():
                 self._error = error
         finally:

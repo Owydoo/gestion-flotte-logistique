@@ -8,11 +8,7 @@ import java.time.Instant
  * Only the most recent position is kept. A position reported earlier than the
  * current one (late or replayed message) is ignored.
  */
-data class TruckTracking(
-    val truckId: TruckId,
-    val position: GeoPosition,
-    val reportedAt: Instant,
-) {
+data class TruckTracking(val truckId: TruckId, val position: GeoPosition, val reportedAt: Instant) {
     fun reportPosition(newPosition: GeoPosition, at: Instant): TruckTracking =
         if (at.isBefore(reportedAt)) this else copy(position = newPosition, reportedAt = at)
 

@@ -3,7 +3,7 @@
 ## Contexte du projet
 
 Application de gestion de flotte logistique : véhicules, chauffeurs, tournées, maintenance.
-Le squelette de bout en bout est en place (voir « Fonctionnalités livrées »). Tout se lance avec `just up` ; `just test` lance les tests, `just e2e` les tests de bout en bout sur l'environnement lancé.
+Le squelette de bout en bout est en place (voir « Fonctionnalités livrées »). Tout se lance avec `just up` ; `just check` vérifie vite une modification (formatage et tests sans Docker), `just test` lance tous les tests, `just e2e` les tests de bout en bout sur l'environnement lancé, `just fmt` formate le code. Un hook formate chaque fichier modifié par Claude (`.claude/hooks/format-file.sh`).
 
 Documentation de référence, à lire avant de travailler :
 

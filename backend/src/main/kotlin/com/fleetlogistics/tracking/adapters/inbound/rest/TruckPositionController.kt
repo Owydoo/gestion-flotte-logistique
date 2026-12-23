@@ -9,9 +9,7 @@ import java.time.Instant
 
 @RestController
 @RequestMapping("/api/tracking")
-class TruckPositionController(
-    private val listLatestPositions: ListLatestPositions,
-) {
+class TruckPositionController(private val listLatestPositions: ListLatestPositions) {
     @GetMapping("/positions")
     fun positions(): List<TruckPositionResponse> = listLatestPositions.listAll().map(TruckPositionResponse::from)
 }

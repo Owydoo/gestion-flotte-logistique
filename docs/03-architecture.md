@@ -239,6 +239,8 @@ Les processus sont de deux sortes :
 | Tests de bout en bout | `e2e-tests` | À la demande | Lance les tests de `e2e/` sur l'environnement en cours. |
 | Régénérer les contrats | `contracts` | À la demande | Régénère le code Kotlin et Python depuis `contracts/`. |
 
+Chaque processus porte un *namespace* qui dit sa nature : `infra`, `app`, `kafka` (outils d'observation), `test`, `codegen` (génération de code). Il s'affiche dans la colonne NAMESPACE, et `just up` trie la liste par cette colonne.
+
 Les processus à la demande appellent les recettes du `justfile` : une seule définition de chaque commande.
 
 **just** (configuré dans le `justfile`) reste le point d'entrée en ligne de commande. Il sert à démarrer l'interface, et à lancer les mêmes actions dans des scripts ou en intégration continue, sans l'interface :
@@ -307,6 +309,7 @@ Décisions prises le 2026-12-22.
 | 21 | Poste de pilotage | process-compose et just | Lancement ordonné, logs par application et redémarrage au clavier, sans code à maintenir. | tmux ; interface terminal faite maison (Textual). |
 | 22 | Surveillance de Kafka | Kafka UI (navigateur, image `ghcr.io/kafbat/kafka-ui`) et kcat avec `jq` pour suivre un topic dans le terminal (2026-12-22, question ouverte résolue) | Le terminal pour le quotidien, le navigateur pour explorer. kcat est léger, s'intègre au panneau des logs de process-compose, et `jq` affiche le JSON lisiblement. | Kafka UI seul ; terminal seul ; interface terminal plus riche (par exemple kaskade), qui ne s'affiche pas dans un panneau de logs. |
 | 23 | Workspace Claude Code | `.claude/settings.json` versionné (permissions de lecture et de test, confirmations), hook `guard-environment.sh` sur les commandes qui démarrent, arrêtent ou effacent l'environnement, et un `CLAUDE.md` court par brique (2026-12-22) | Claude vérifie seul son travail sans interruption, ne peut pas casser l'environnement de l'utilisateur sans confirmation, et trouve les pièges de chaque brique là où il travaille. Un hook est appliqué par Claude Code, contrairement à une consigne. | Consignes dans le `CLAUDE.md` racine seulement ; règle `deny` (empêcherait aussi les actions voulues) ; sous-agents et skills dédiés (plus tard, avec les modules Flotte et Commandes). |
+| 24 | Formatage du code | ktlint 1.8 par spotless (style IntelliJ IDEA, lignes de 120 caractères), ruff (Python), prettier (web) ; vérifié par `just check` et `just test`, appliqué par `just fmt` et par un hook Claude Code après chaque modification (2026-12-22) | Un style unique sans discussion, appliqué automatiquement : les relectures portent sur le fond. Le style IntelliJ IDEA de ktlint change le moins le code existant. | Pas de formateur ; style officiel de ktlint (éclate les signatures sur plusieurs lignes) ; ktfmt. |
 
 ## Questions ouvertes
 

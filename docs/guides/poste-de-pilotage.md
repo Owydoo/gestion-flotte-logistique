@@ -15,6 +15,8 @@ brew install just f1bonacc1/tap/process-compose kcat jq uv openjdk@25
 
 Il faut aussi Docker (ici avec [Colima](https://github.com/abiosoft/colima) : `colima start`) et Node.js 24.
 
+`just doctor` vérifie ensuite que tout est prêt : les outils, le JDK 25, Node.js 24, Python 3.15, Docker, et les ports libres (4200, 5432, 8080, 8081, 8090, 9092). Il dit quoi faire pour chaque problème.
+
 Le back-end a besoin du **JDK 25**. Le `justfile` et `process-compose.yaml` utilisent le `JAVA_HOME` du shell s'il est défini, sinon le chemin Homebrew `/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home`. Si le JDK 25 est ailleurs : `JAVA_HOME=/chemin/vers/jdk-25 just up`.
 
 ## Les commandes `just`
@@ -39,13 +41,29 @@ Available recipes:
 | `just down` | Arrête les applications, puis l'infrastructure. Les données PostgreSQL sont gardées. |
 | `just kafka` | Ouvre Kafka UI (<http://localhost:8081>) dans le navigateur. |
 | `just tail [topic] [arguments kcat]` | Suit un topic en direct, en JSON lisible (par défaut `tracking.positions`). Exemple : `just tail tracking.positions -c 5` s'arrête après 5 messages. |
-| `just test` | Lance tous les tests : back-end (`./gradlew check`), simulateur (pytest), web (Vitest). Sans les tests de bout en bout. |
+| `just doctor` | Vérifie les prérequis : outils, versions, Docker, ports libres. |
+| `just check` | Vérification rapide après une modification (~30 s) : formatage, puis les tests qui n'ont pas besoin de Docker (domaine, cas d'usage, ArchUnit, contrats, simulateur, web). |
+| `just test` | Lance tous les tests : back-end (`./gradlew check`, avec Testcontainers), simulateur (pytest), web (Vitest), et vérifie le formatage. Sans les tests de bout en bout. |
+| `just fmt` | Formate tout le code : Kotlin (ktlint, par spotless), Python (ruff), web (prettier). |
+| `just clean-e2e` | Efface de la base les camions `e2e-…` laissés par les tests de bout en bout ; recharger la carte ensuite. |
 | `just e2e [arguments pytest]` | Lance les tests de bout en bout sur l'environnement en cours (voir [plus bas](#les-tests-de-bout-en-bout)). Exemple : `just e2e -k sse`. |
 | `just contracts` | Régénère le code Python et Kotlin depuis `contracts/`. |
 
 ## L'interface process-compose
 
 `just up` ouvre l'interface. En haut, la liste des processus avec leur état (`Running`, `Disabled` pour les processus à la demande), leur santé (`Ready`), leur mémoire et leur CPU ; en bas, les logs du processus sélectionné ; tout en bas, la barre des raccourcis.
+
+La colonne NAMESPACE indique d'un coup d'œil la nature de chaque processus, et la liste est triée par cette colonne :
+
+| Namespace | Nature | Processus |
+|---|---|---|
+| `app` | Nos applications | `backend`, `simulator`, `web` |
+| `codegen` | Génération de code | `contracts` |
+| `infra` | Infrastructure Docker | `infrastructure` |
+| `kafka` | Outils pour observer Kafka | `tail-positions`, `kafka-ui` |
+| `test` | Lancement de tests | `tests`, `e2e-tests` |
+
+L'interface est au clavier : il n'y a pas d'infobulle au survol de la souris. Le détail d'un processus (commande, dossier) s'obtient avec `F3`.
 
 ![Interface process-compose : les processus et leur état en haut, les logs du back-end en bas](../images/process-compose.png)
 
@@ -185,7 +203,8 @@ Chaque lancement laisse **trois camions `e2e-…`** en base, qui apparaissent su
 | `start http server on localhost:8090 failed` | Un autre process-compose tourne déjà | Le retrouver (`process-compose process list`) ou l'arrêter (`just down`). Un seul environnement à la fois : les ports sont fixes. |
 | Le back-end met longtemps à être prêt | Première compilation Gradle | Normal au premier lancement (jusqu'à quelques minutes). |
 | PostgreSQL ne démarre pas après un changement de version de l'image | Le volume a été créé par une autre version | `docker compose down -v` (efface les données), puis `just up`. |
-| Des camions `e2e-…` encombrent la carte | Laissés par `just e2e` | `just down`, `docker compose down -v`, puis `just up`. |
+| Des camions `e2e-…` encombrent la carte | Laissés par `just e2e` | `just clean-e2e`, puis recharger la page. |
+| `just check` ou `just test` échoue sur le formatage | Code non formaté | `just fmt`. |
 | La carte n'affiche que le relief, sans routes ni camions | Le worker MapLibre n'est pas servi | Redémarrer le processus `web` après toute modification d'`angular.json`. |
 | `just tail` ou le simulateur met quelques secondes à se connecter à Kafka | `localhost` est d'abord résolu en IPv6 (`::1`), que Colima ne sert pas | `just tail` et les tests e2e forcent déjà l'IPv4 ; pour le simulateur, c'est une lenteur au démarrage seulement. |
 

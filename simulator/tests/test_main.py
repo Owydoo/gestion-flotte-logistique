@@ -3,11 +3,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from simulator import main as main_module
 from simulator.behaviour import Parked, TruckState
 from simulator.cities import load_cities
 from simulator.clock import SimulationClock
 from simulator.fleet import SimulatedTruck
-from simulator.main import parse_args, publish_due
+from simulator.main import ROAD_ROUTES, STRAIGHT_ROUTES, parse_args, publish_due, route_calculator_for
+from simulator.road_routes import MissingRouteError, PrecomputedRouteCalculator
+from simulator.routes import StraightLineRouteCalculator
 from simulator.schedule import PublishSchedule
 
 START = datetime(2026, 12, 23, 8, 0, tzinfo=UTC)
@@ -117,3 +120,18 @@ def test_published_messages_carry_the_simulated_time_of_the_clock():
     assert (topic, key) == ("tracking.positions", b"truck-001")
     assert datetime.fromisoformat(message["simulatedTime"]) == START + timedelta(minutes=10)
     assert message["data"]["truckId"] == "truck-001"
+
+
+def test_road_routes_by_default():
+    assert parse_args([]).routes == ROAD_ROUTES
+
+
+def test_straight_routes_can_be_chosen():
+    assert isinstance(route_calculator_for(STRAIGHT_ROUTES, load_cities()), StraightLineRouteCalculator)
+
+
+def test_refuses_to_start_when_a_pair_of_neighbours_has_no_road_route(monkeypatch):
+    monkeypatch.setattr(main_module, "load_precomputed_routes", lambda: PrecomputedRouteCalculator({}))
+
+    with pytest.raises(MissingRouteError, match="without a precomputed route"):
+        route_calculator_for(ROAD_ROUTES, load_cities())

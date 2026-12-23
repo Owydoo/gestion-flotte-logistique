@@ -95,3 +95,7 @@ e2e *pytest_args:
 contracts:
     cd simulator && uv run datamodel-codegen
     cd backend && ./gradlew generate --console=plain
+
+# Fetch the road routes between neighbour cities from the public OSRM demo server (1 request/s, ~4 min), into simulator/src/simulator/data/routes.json (to commit)
+routes:
+    cd simulator && uv run python -m simulator.osrm

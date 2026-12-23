@@ -12,15 +12,18 @@ from typing import Protocol
 from confluent_kafka import Producer
 
 from simulator.behaviour import TruckState
-from simulator.cities import load_cities
+from simulator.cities import Cities, load_cities
 from simulator.clock import DEFAULT_TIME_FACTOR, SimulationClock
 from simulator.fleet import DEFAULT_FLEET_SIZE, DEFAULT_ID_PREFIX, DEFAULT_SEED, SimulatedTruck, generate_fleet
 from simulator.messages import TruckPosition, encode, truck_position_reported
-from simulator.routes import StraightLineRouteCalculator
+from simulator.road_routes import load_precomputed_routes
+from simulator.routes import RouteCalculator, StraightLineRouteCalculator
 from simulator.schedule import DEFAULT_DRIVING_INTERVAL_SECONDS, DEFAULT_PARKED_INTERVAL_SECONDS, PublishSchedule
 
 POSITIONS_TOPIC = "tracking.positions"
 SUMMARY_EVERY_SECONDS = 60.0
+ROAD_ROUTES = "road"
+STRAIGHT_ROUTES = "straight"
 
 log = logging.getLogger("simulator")
 
@@ -73,6 +76,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_ID_PREFIX,
         help="prefix of the truck ids (<prefix>-001, <prefix>-002…), also the Kafka keys",
     )
+    parser.add_argument(
+        "--routes",
+        choices=[ROAD_ROUTES, STRAIGHT_ROUTES],
+        default=ROAD_ROUTES,
+        help="road routes precomputed from OSRM (default), or straight lines between cities",
+    )
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="seed of the fleet: same seed, same fleet")
     parser.add_argument(
         "--driving-interval",
@@ -102,10 +111,22 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def route_calculator_for(kind: str, cities: Cities) -> RouteCalculator:
+    """Road routes precomputed from OSRM (the default), or straight lines (for tests and experiments)."""
+    if kind == STRAIGHT_ROUTES:
+        return StraightLineRouteCalculator()
+    routes = load_precomputed_routes()
+    routes.check_covers(cities)
+    return routes
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    cities = load_cities()
+    # Checked before connecting to Kafka: a missing route stops the simulator at once, with the pairs named.
+    route_calculator = route_calculator_for(args.routes, cities)
     # IPv4 only: localhost first resolves to ::1, which Colima does not serve, and delays the first messages.
     producer = Producer(
         {"bootstrap.servers": args.bootstrap_servers, "client.id": "simulator", "broker.address.family": "v4"}
@@ -115,7 +136,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
-    cities = load_cities()
     # One clock for the whole simulator: behaviours and messages follow it; publications stay in real time.
     clock = SimulationClock(factor=args.time_factor, real_time=time.monotonic)
     fleet: dict[str, SimulatedTruck] = {
@@ -125,7 +145,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             id_prefix=args.id_prefix,
             seed=args.seed,
             cities=cities,
-            route_calculator=StraightLineRouteCalculator(),
+            route_calculator=route_calculator,
             start=clock.now(),
         )
     }

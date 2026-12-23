@@ -1,6 +1,6 @@
 # Simulateur — repères pour Claude
 
-Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flotte de 20 camions (`truck-001` à `truck-020`), qui circulent au hasard entre villes françaises voisines (garés 30 min à 2 h, puis 70 km/h en ligne droite ; la moitié en route au démarrage), publie ses positions dans `tracking.positions` (clé = identifiant du camion), toutes les secondes réelles en route et toutes les 10 secondes à l'arrêt. Un seul processus, un seul producteur Kafka. Une horloge simulée interne (`--time-factor`, x1 par défaut, x10 dans `just up`) : le comportement des camions et `simulatedTime` suivent l'heure simulée, les intervalles d'envoi restent en secondes réelles. À terme : horloge diffusée par Kafka (`HorlogeRéglée`), commandes et conducteurs (voir `docs/03-architecture.md`).
+Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flotte de 20 camions (`truck-001` à `truck-020`), qui circulent au hasard entre villes françaises voisines (garés 30 min à 2 h, puis 70 km/h sur la route, le long de trajets précalculés depuis OSRM ; la moitié en route au démarrage), publie ses positions dans `tracking.positions` (clé = identifiant du camion), toutes les secondes réelles en route et toutes les 10 secondes à l'arrêt. Un seul processus, un seul producteur Kafka. Une horloge simulée interne (`--time-factor`, x1 par défaut, x10 dans `just up`) : le comportement des camions et `simulatedTime` suivent l'heure simulée, les intervalles d'envoi restent en secondes réelles. À terme : horloge diffusée par Kafka (`HorlogeRéglée`), commandes et conducteurs (voir `docs/03-architecture.md`).
 
 ## Structure
 
@@ -11,19 +11,22 @@ Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flott
 - `src/simulator/behaviour.py` : comportement d'un camion (`TruckBehaviour` : position et « roule ou non » à une heure simulée) ; `Wandering` (circule au hasard entre voisines, tirages paresseux depuis le générateur du camion), et `Parked` (garé pour toujours, utile aux tests).
 - `src/simulator/fleet.py` : génération déterministe de la flotte (villes de départ tirées sans remise, camions de rang impair en route au démarrage, un générateur aléatoire par camion dérivé de la graine et du rang).
 - `src/simulator/schedule.py` : planification des envois en temps réel (1 s en route, 10 s garé, envois décalés, sans dérive).
-- `src/simulator/routes.py` : trajets (`Route`, `RouteCalculator`), en ligne droite pour l'instant.
+- `src/simulator/routes.py` : trajets (`Route`, `RouteCalculator`) et la ligne droite (`--routes straight`).
+- `src/simulator/road_routes.py` : trajets routiers précalculés (`PrecomputedRouteCalculator`, décodage des polylignes, retour = aller inversé), lus depuis `src/simulator/data/routes.json` ; refus de démarrer s'il manque une paire de voisines.
+- `src/simulator/osrm.py` : script de calcul des trajets (`just routes`), qui interroge la démo publique d'OSRM ; lancé à la main seulement.
 - `src/simulator/messages.py` : construction des messages à partir des modèles générés.
 - `src/simulator/generated/` : modèles Pydantic **générés** depuis `contracts/schemas`. Ne pas les modifier à la main.
 
 ## Options
 
-`--fleet-size` (20), `--id-prefix` (`truck`), `--seed` (42 : même graine, même flotte), `--driving-interval` (1.0 s), `--parked-interval` (10.0 s), `--time-factor` (1.0 : temps réel ; 10 dans `just up` ; strictement positif), `--bootstrap-servers` (`localhost:9092`).
+`--fleet-size` (20), `--id-prefix` (`truck`), `--seed` (42 : même graine, même flotte), `--driving-interval` (1.0 s), `--parked-interval` (10.0 s), `--time-factor` (1.0 : temps réel ; 10 dans `just up` ; strictement positif), `--routes` (`road` : trajets précalculés ; `straight` : ligne droite), `--bootstrap-servers` (`localhost:9092`).
 
 ## Commandes
 
 - `uv run pytest` : tests, dont `test_generated_models_are_up_to_date`, qui échoue si `generated/` n'est plus à jour. Le temps y est toujours injecté : aucun test n'attend.
 - `uv run datamodel-codegen` : régénère `generated/` après une modification de `contracts/schemas` (ou `just contracts` à la racine, qui régénère aussi le Kotlin). Le code généré est commité.
 - `uv run simulator --id-prefix essai --fleet-size 3` : une petite flotte d'essai à côté de l'environnement en cours.
+- `just routes` (racine) : recalcule les trajets manquants de `routes.json` après une modification de `cities.json` (1 requête par seconde ; les paires déjà présentes ne sont pas redemandées), puis commiter le fichier. `test_the_committed_routes_cover_every_pair_of_neighbours` échoue tant qu'il manque une paire.
 
 ## Pièges connus
 
@@ -32,4 +35,5 @@ Python 3.15, géré avec `uv`. Joue le monde extérieur : aujourd'hui, une flott
 - Appeler `producer.poll(0)` après chaque `produce`, et `flush()` à l'arrêt (SIGTERM), sinon des messages restent en attente.
 - `TruckBehaviour.state_at` ne doit jamais être appelé avec une heure antérieure à l'appel précédent : `Wandering` avance ses étapes et ne revient pas en arrière. Dans les tests, parcourir le temps une seule fois, vers l'avant.
 - Les intervalles d'envoi sont en secondes **réelles**, les durées des camions (garés 30 min à 2 h, 70 km/h) en temps **simulé** : à x10, un camion en route avance d'environ 200 m entre deux positions. Ne pas mélanger `time.monotonic()` (planification) et `clock.now()` (comportement, messages).
+- Ne jamais appeler la démo OSRM depuis les tests ni depuis le simulateur : c'est un service public gratuit, limité à 1 requête par seconde. Les tests de `osrm.py` injectent un faux `fetch`.
 - Le flux SSE du back-end ne pousse que les positions qui ont changé : un camion garé n'y apparaît qu'à sa première position, même s'il publie toutes les 10 s.

@@ -4,6 +4,11 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
+from pydantic import BaseModel
+
+from simulator.clock import ClockReference
+from simulator.generated.clock_set_v1_schema import ClockSet
+from simulator.generated.clock_set_v1_schema import Data as ClockSetData
 from simulator.generated.truck_position_reported_v1_schema import Data, TruckPositionReported
 
 
@@ -29,6 +34,27 @@ def truck_position_reported(
     )
 
 
-def encode(message: TruckPositionReported) -> bytes:
+def clock_set(reference: ClockReference, message_id: uuid.UUID | None = None) -> ClockSet:
+    """Builds the ClockSet message for a reference point of the clock; its simulated time is the reference one."""
+    return ClockSet(
+        id=message_id or uuid.uuid4(),
+        simulated_time=reference.simulated_time,
+        data=ClockSetData(
+            reference_simulated_time=reference.simulated_time,
+            reference_real_time=reference.real_time,
+            speed=reference.speed,
+        ),
+    )
+
+
+def decode_clock_set(value: bytes) -> ClockReference:
+    """Reads the reference point of a ClockSet message; raises pydantic.ValidationError when it breaks the contract."""
+    data = ClockSet.model_validate_json(value).data
+    return ClockReference(
+        simulated_time=data.reference_simulated_time, real_time=data.reference_real_time, speed=data.speed
+    )
+
+
+def encode(message: BaseModel) -> bytes:
     """Serializes a message to JSON with the field names of the contract (camelCase)."""
     return message.model_dump_json(by_alias=True).encode("utf-8")

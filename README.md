@@ -4,7 +4,7 @@ Application de gestion d'une flotte de camions : un exploitant suit ses camions 
 
 > Projet d'exercice, sans usage commercial : réaliser un projet complet, avec des données gérées de bout en bout (simulation, événements Kafka, back-end, interface web).
 
-![Carte de l'application web : truck-001 près de Lyon, en direct](docs/images/carte-web.jpg)
+![Carte de l'application web, en direct (capture du squelette de bout en bout, avec un seul camion)](docs/images/carte-web.jpg)
 
 ## État
 

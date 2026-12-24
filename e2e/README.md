@@ -22,8 +22,9 @@ Exemple de sortie dans le [guide du poste de pilotage](../docs/guides/poste-de-p
 | Fichier | Contenu |
 |---|---|
 | `tests/test_truck_positions.py` | Scénarios : le test joue le simulateur, publie une `TruckPositionReported` pour un camion inconnu (`e2e-<uuid>`) et la retrouve dans `GET /api/tracking/positions` (camion à Paris) et dans le flux SSE (camion à Grenoble). |
-| `tests/test_smoke.py` | Test de fumée : lance le vrai simulateur quelques secondes (`--truck-id e2e-<uuid>`, à côté du `truck-001` de `just up`) et attend ses positions dans le flux SSE. |
-| `tests/conftest.py` | Accès à l'environnement : vérification qu'il tourne, publication Kafka, API REST, flux SSE ; récit des tests (`narrate`). |
+| `tests/test_smoke.py` | Test de fumée : lance le vrai simulateur quelques secondes pour une petite flotte (`--id-prefix e2e-<uuid> --fleet-size 3 --follow-clock`, à côté des `truck-001…020` de `just up`, sans changer leur horloge) attend chacun de ses trois camions dans le flux SSE, puis une nouvelle position d'un camion en route. |
+| `tests/test_clock_restart.py` | Reprise de l'horloge : lance deux fois de suite le vrai simulateur à x20 pour un camion en route (`--fleet-size 1 --seed 7`, parti de Pau), avec son propre topic d'horloge (`--clock-topic e2e-clock-<uuid>`) ; vérifie que l'heure simulée publiée au redémarrage ne recule pas, et que les positions du camion reviennent dans le flux SSE en moins de 10 s et changent. |
+| `tests/conftest.py` | Accès à l'environnement : vérification qu'il tourne, publication Kafka, API REST, flux SSE, lancement du vrai simulateur (`run_simulator`), lecture d'un topic d'horloge de test (`clock_topic`) ; récit des tests (`narrate`). |
 
 - **Modèles des messages** : ceux générés depuis `contracts/` dans le simulateur (`simulator.generated`), dont ce
   projet dépend par un chemin (`[tool.uv.sources]`). Rien à générer ici.
@@ -31,6 +32,9 @@ Exemple de sortie dans le [guide du poste de pilotage](../docs/guides/poste-de-p
   (par défaut `localhost:9092`).
 - **Environnement absent** : si le back-end ou Kafka ne répond pas, la session s'arrête en échec dès le début, avec
   un message qui dit quoi lancer.
+- **Horloge** : un test qui lance le vrai simulateur passe `--follow-clock` ou un `--clock-topic` à lui, pour ne jamais
+  publier dans le topic `clock` de la flotte de `just up`. Les topics `e2e-clock-<uuid>` restent dans Kafka.
 - Les camions `e2e-…` restent enregistrés dans la base (volume PostgreSQL) et apparaissent sur la carte, chacun
-  dans sa ville (Lyon pour le test de fumée, Paris, Grenoble) pour ne pas se superposer ; `docker compose down -v`
+  dans sa ville (Paris, Grenoble, sur la route au départ de Pau pour celui du test de reprise de l'horloge, et, pour les trois camions du test de fumée, leur ville, ou un point de leur trajet pour les deux camions partis en route) ;
+  `docker compose down -v`
   efface les données.

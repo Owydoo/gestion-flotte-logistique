@@ -1,59 +1,50 @@
 """Smoke test: the real simulator, Kafka and the backend work together."""
 
-import signal
-import subprocess
-import sys
 from collections.abc import Iterator
 
 import pytest
 
 SIMULATOR_TIMEOUT_SECONDS = 30.0
+FLEET_SIZE = 3
 
 
 @pytest.fixture
-def running_simulator(truck_id, kafka_bootstrap_servers) -> Iterator[str]:
-    """Runs the real simulator (the simulator package, installed in this project) for a truck of its own.
+def running_simulator(truck_id, run_simulator) -> Iterator[list[str]]:
+    """The real simulator for a small fleet of its own (`e2e-<uuid>-001…003`).
 
-    A dedicated truck id lets the test run next to the simulator started by `just up` (truck-001).
-    The simulator is stopped in every case, first with SIGTERM (it flushes and exits), then killed.
+    It follows the shared clock (`--follow-clock`): it reads it, but never publishes to it, so that the clock of
+    the `just up` fleet is left as it is.
     """
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "simulator.main",
-            "--truck-id",
-            truck_id,
-            "--bootstrap-servers",
-            kafka_bootstrap_servers,
-            "--interval",
-            "0.5",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        yield truck_id
-    finally:
-        process.send_signal(signal.SIGTERM)
-        try:
-            output, _ = process.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            output, _ = process.communicate()
-        print(f"Simulator output:\n{output}")  # Shown by pytest when the test fails.
+    with run_simulator(
+        truck_id, FLEET_SIZE, "--follow-clock", "--driving-interval", "0.5", "--parked-interval", "1"
+    ) as trucks:
+        yield trucks
 
 
-def test_positions_of_the_real_simulator_reach_the_sse_stream(position_stream, running_simulator, narrate):
-    narrate(f"Started the real simulator for {running_simulator} (it drives from Lyon)")
+def test_the_real_simulator_fleet_reaches_the_sse_stream_and_moves(position_stream, running_simulator, narrate):
+    narrate(f"Started the real simulator for {FLEET_SIZE} trucks: {running_simulator[0]} to …-{FLEET_SIZE:03d}")
 
-    # Generous timeout: the simulator starts in a new Python process, and its first connection to Kafka on
-    # localhost may first try IPv6 (::1) for a few seconds.
+    # Each truck counts once: parked trucks do not move, so the stream may push each of them only once.
+    first_positions: dict[str, tuple[float, float]] = {}
+
+    def first_position_of_a_fleet_truck(position) -> bool:
+        truck = position["truckId"]
+        if truck not in running_simulator or truck in first_positions:
+            return False
+        first_positions[truck] = (position["latitude"], position["longitude"])
+        return True
+
+    # Generous timeout: the simulator starts in a new Python process before connecting to Kafka.
     positions = position_stream.wait_for(
-        lambda position: position["truckId"] == running_simulator, count=3, timeout=SIMULATOR_TIMEOUT_SECONDS
+        first_position_of_a_fleet_truck, count=FLEET_SIZE, timeout=SIMULATOR_TIMEOUT_SECONDS
     )
-    narrate("The SSE stream pushed 3 of its positions, and they differ: the truck drives")
+    narrate(f"The SSE stream pushed a position for each of the {FLEET_SIZE} trucks")
+    assert sorted(position["truckId"] for position in positions) == running_simulator
 
-    # The truck drives: its position changes from one event to the next.
-    assert len({(position["latitude"], position["longitude"]) for position in positions}) > 1
+    # Half of the fleet starts on the road (trucks of odd rank): at 70 km/h, they move about 20 m every second.
+    def a_fleet_truck_that_moved(position) -> bool:
+        truck = position["truckId"]
+        return truck in first_positions and (position["latitude"], position["longitude"]) != first_positions[truck]
+
+    moved = position_stream.wait_for(a_fleet_truck_that_moved, timeout=SIMULATOR_TIMEOUT_SECONDS)[0]
+    narrate(f"{moved['truckId']} moved: the SSE stream pushed a new position for it, on its way to another city")

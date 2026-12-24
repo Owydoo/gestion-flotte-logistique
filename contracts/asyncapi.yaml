@@ -9,6 +9,14 @@ info:
 defaultContentType: application/json
 
 channels:
+  clock:
+    address: clock
+    description: >
+      Point de référence de l'horloge simulée. Topic compacté, une seule
+      partition : seul le dernier réglage compte. Clé Kafka = simulation.
+    messages:
+      clockSet:
+        $ref: '#/components/messages/ClockSet'
   trackingPositions:
     address: tracking.positions
     description: Positions des camions. Clé Kafka = identifiant du camion.
@@ -17,6 +25,16 @@ channels:
         $ref: '#/components/messages/TruckPositionReported'
 
 operations:
+  setClock:
+    action: send
+    summary: Le simulateur publie le point de référence de son horloge au démarrage.
+    channel:
+      $ref: '#/channels/clock'
+  receiveClock:
+    action: receive
+    summary: Le simulateur relit le dernier point de référence au démarrage (le back-end ne le lit pas encore).
+    channel:
+      $ref: '#/channels/clock'
   reportTruckPosition:
     action: send
     summary: Le simulateur publie la position d'un camion.
@@ -30,6 +48,21 @@ operations:
 
 components:
   messages:
+    ClockSet:
+      name: ClockSet
+      title: HorlogeRéglée
+      contentType: application/json
+      bindings:
+        kafka:
+          key:
+            type: string
+            const: simulation
+            description: Clé fixe, car il n'y a qu'une horloge.
+          bindingVersion: 0.5.0
+      payload:
+        schemaFormat: application/schema+json;version=draft-07
+        schema:
+          $ref: './schemas/clock-set.v1.schema.json'
     TruckPositionReported:
       name: TruckPositionReported
       title: PositionSignalée

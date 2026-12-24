@@ -4,8 +4,12 @@ Endpoints come from environment variables, with the defaults of the local enviro
 E2E_KAFKA_BOOTSTRAP_SERVERS (localhost:9092) and E2E_BACKEND_URL (http://localhost:8080).
 """
 
+import contextlib
 import os
 import queue
+import signal
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -15,9 +19,10 @@ from typing import Self
 
 import httpx
 import pytest
-from confluent_kafka import KafkaException, Producer
+from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient
 from httpx_sse import connect_sse
+from simulator.generated.clock_set_v1_schema import ClockSet
 from simulator.generated.truck_position_reported_v1_schema import Data, TruckPositionReported
 
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get("E2E_KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
@@ -153,6 +158,93 @@ def publisher() -> Iterator[PositionPublisher]:
     producer = Producer(KAFKA_CONFIG | {"client.id": "e2e-tests"})
     yield PositionPublisher(producer)
     producer.flush(DELIVERY_TIMEOUT_SECONDS)
+
+
+class ClockTopic:
+    """Reads the reference points of the clock (`ClockSet`) published in a clock topic of a test."""
+
+    def wait_for_clock_sets(self, topic: str, count: int, timeout: float = DELIVERY_TIMEOUT_SECONDS) -> list[ClockSet]:
+        """Waits until the topic holds `count` messages (from its start), and returns them all."""
+        consumer = Consumer(
+            KAFKA_CONFIG | {"group.id": f"e2e-{uuid.uuid4()}", "enable.auto.commit": False, "log_level": 0}
+        )
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                try:
+                    low, high = consumer.get_watermark_offsets(TopicPartition(topic, 0), timeout=1.0)
+                except KafkaException:
+                    low, high = 0, 0  # The topic does not exist yet.
+                if high - low >= count:
+                    break
+                if time.monotonic() >= deadline:
+                    pytest.fail(f"{high - low}/{count} message(s) in the topic {topic} after {timeout:.0f} s")
+                time.sleep(0.2)
+            consumer.assign([TopicPartition(topic, 0, low)])
+            clock_sets: list[ClockSet] = []
+            while len(clock_sets) < high - low:
+                message = consumer.poll(max(0.1, deadline - time.monotonic()))
+                if message is None:
+                    pytest.fail(f"Could not read the messages of the topic {topic}")
+                if not message.error():
+                    clock_sets.append(ClockSet.model_validate_json(message.value()))
+            return clock_sets
+        finally:
+            consumer.close()
+
+
+@pytest.fixture(scope="session")
+def clock_topic() -> ClockTopic:
+    return ClockTopic()
+
+
+# --- Real simulator ---------------------------------------------------------
+
+SIMULATOR_STOP_TIMEOUT_SECONDS = 15.0
+
+
+@contextlib.contextmanager
+def real_simulator(id_prefix: str, fleet_size: int, *options: str) -> Iterator[list[str]]:
+    """Runs the real simulator (the simulator package, installed in this project) for a small fleet of its own.
+
+    A dedicated id prefix (`e2e-<uuid>`) lets it run next to the fleet started by `just up` (truck-001…020). Callers
+    pass `--follow-clock`, or a clock topic of their own (`--clock-topic`), so that the clock of the `just up` fleet
+    is never changed. Yields the ids of the trucks. The simulator is stopped in every case, first with SIGTERM (it
+    flushes and exits), then killed; its output is printed, and shown by pytest when the test fails.
+    """
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "simulator.main",
+            "--id-prefix",
+            id_prefix,
+            "--fleet-size",
+            str(fleet_size),
+            "--bootstrap-servers",
+            KAFKA_BOOTSTRAP_SERVERS,
+            *options,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        yield [f"{id_prefix}-{rank:03d}" for rank in range(1, fleet_size + 1)]
+    finally:
+        process.send_signal(signal.SIGTERM)
+        try:
+            output, _ = process.communicate(timeout=SIMULATOR_STOP_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            output, _ = process.communicate()
+        print(f"Simulator output ({id_prefix}):\n{output}")
+
+
+@pytest.fixture(scope="session")
+def run_simulator() -> Callable[..., contextlib.AbstractContextManager[list[str]]]:
+    """`run_simulator(id_prefix, fleet_size, *options)`: a context manager running the real simulator."""
+    return real_simulator
 
 
 # --- REST API ---------------------------------------------------------------

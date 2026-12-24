@@ -2,7 +2,7 @@
 
 Ce guide explique comment les briques du projet travaillent ensemble aujourd'hui, en suivant le trajet d'une position de camion, du simulateur jusqu'à la carte. Pour l'architecture cible et les décisions, voir [03-architecture.md](../03-architecture.md) ; pour lancer et piloter le projet, voir le [poste de pilotage](poste-de-pilotage.md).
 
-> **État** : le [squelette de bout en bout](../features/squelette-bout-en-bout.md) est en place. Un seul camion, `truck-001`, roule entre Lyon et Grenoble. Seul le module Suivi (`tracking`) du back-end existe ; les modules Flotte et Commandes, l'horloge simulée et le parcours des commandes viendront ensuite.
+> **État** : le [squelette de bout en bout](../features/squelette-bout-en-bout.md) et la [flotte simulée](../features/flotte-simulee.md) sont en place. Vingt camions, `truck-001` à `truck-020`, circulent sur les routes entre une quarantaine de villes françaises, avec une horloge simulée accélérée (x10 dans `just up`). Seul le module Suivi (`tracking`) du back-end existe ; les modules Flotte et Commandes et le parcours des commandes viendront ensuite.
 
 ## Les briques
 
@@ -40,7 +40,7 @@ flowchart LR
 | Brique | Dossier | Rôle aujourd'hui |
 |---|---|---|
 | Contrats | `contracts/` | Décrivent les messages Kafka (AsyncAPI, JSON Schema). Source de vérité : le code des messages est généré depuis ces fichiers. |
-| Simulateur | `simulator/` | Joue le monde extérieur : fait rouler `truck-001` et publie sa position chaque seconde. |
+| Simulateur | `simulator/` | Joue le monde extérieur : une flotte de 20 camions (`truck-001` à `truck-020`) qui circulent au hasard entre villes françaises voisines, et publient leur position toutes les secondes en route, toutes les 10 secondes à l'arrêt (secondes réelles) ; leur horloge simulée va dix fois plus vite que le temps réel dans `just up`. |
 | Kafka | `compose.yaml` | Transporte les messages. Topic `tracking.positions`, clé = identifiant du camion. |
 | Back-end | `backend/` | Module Suivi : reçoit les positions, garde la dernière de chaque camion, les sert en REST et en temps réel (SSE). |
 | PostgreSQL | `compose.yaml` | Stocke la dernière position de chaque camion (schéma `tracking`, table `truck_position`). |
@@ -81,9 +81,12 @@ sequenceDiagram
 
 ### 1. Le simulateur publie la position
 
-- `simulator/src/simulator/routes.py` calcule la position du camion le long du trajet. Le trajet est caché derrière les interfaces `Route` et `RouteCalculator` ; aujourd'hui, une ligne droite Lyon–Grenoble parcourue à 70 km/h en aller-retour.
+- `simulator/src/simulator/fleet.py` génère la flotte au démarrage, de façon déterministe (graine fixe par défaut) : chaque camion part d'une ville tirée parmi la quarantaine de `simulator/src/simulator/data/cities.json`, la moitié déjà en route. Ensuite, chacun circule au hasard (`Wandering`) : garé de 30 min à 2 h, puis 70 km/h vers une ville voisine (à moins de 300 km), sur la route : les trajets sont précalculés une fois depuis OSRM (`just routes`) et lus depuis `data/routes.json`, sans appel réseau. Le comportement d'un camion (où il est, s'il roule) est caché derrière l'interface `TruckBehaviour` (`behaviour.py`), et le calcul de trajet derrière `Route` et `RouteCalculator` (`routes.py`).
+- `simulator/src/simulator/clock.py` donne l'heure simulée : un point de référence (heure simulée, instant réel) et une vitesse (`--time-factor`, 1 par défaut, 10 dans `just up`). Le comportement des camions avance selon cette heure ; à x10, une heure garée dure six minutes réelles et un camion en route avance d'environ 200 m par seconde réelle.
+- Au démarrage, le simulateur relit le dernier point de référence (`ClockSet`, « HorlogeRéglée ») dans le topic compacté `clock`, en déduit l'heure simulée courante, puis publie le sien. L'heure simulée reprend donc là où elle en serait si le simulateur ne s'était pas arrêté : sans cela, après un redémarrage, le back-end ignorerait les nouvelles positions, plus anciennes que celles en base, et la flotte resterait figée. Les flottes d'essai et les tests de bout en bout lancent le simulateur avec `--follow-clock` : ils suivent cette horloge sans jamais la changer.
+- `simulator/src/simulator/schedule.py` dit quels camions doivent publier : toutes les 10 secondes pour un camion garé, toutes les secondes en route, avec des envois décalés d'un camion à l'autre ; le rythme change dès qu'un camion part ou arrive.
 - `simulator/src/simulator/messages.py` construit le message avec les modèles Pydantic **générés** depuis `contracts/` (`simulator/src/simulator/generated/`).
-- `simulator/src/simulator/main.py` publie le message dans le topic `tracking.positions` toutes les secondes, avec l'identifiant du camion comme clé.
+- `simulator/src/simulator/main.py` fait tourner une seule boucle, avec un seul producteur Kafka pour toute la flotte : il publie les positions dues dans le topic `tracking.positions`, avec l'identifiant du camion comme clé.
 
 Exemple de message, tel que l'affiche `just tail` :
 
@@ -101,7 +104,7 @@ Exemple de message, tel que l'affiche `just tail` :
 }
 ```
 
-Tous les messages ont la même enveloppe (`type`, `version`, `id`, `simulatedTime`, `data`). `simulatedTime` contient pour l'instant l'heure réelle : l'horloge simulée n'existe pas encore.
+Tous les messages ont la même enveloppe (`type`, `version`, `id`, `simulatedTime`, `data`). `simulatedTime` contient l'heure simulée de l'horloge du simulateur, au moment de l'état publié : dans `just up`, elle avance dix fois plus vite que l'heure réelle, et elle continue d'avancer pendant que le simulateur est arrêté. Le topic `clock` porte le point de référence de cette horloge (`ClockSet`), relu par le simulateur à son démarrage ; le back-end ne le lit pas encore.
 
 ### 2. Le back-end reçoit et enregistre la position
 
@@ -148,7 +151,7 @@ Des tests **ArchUnit** vérifient à chaque build que ces règles de dépendance
 - `web/src/app/map/fleet-map.ts` affiche la carte **MapLibre GL** avec le fond **OpenFreeMap** et dessine les camions dans un calque GeoJSON, mis à jour à chaque changement des positions.
 - Le serveur de développement Angular relaie `/api` vers le back-end (`web/proxy.conf.json`) : le navigateur ne parle qu'au port 4200.
 
-![Carte de l'application web : truck-001 près de Lyon, en direct](../images/carte-web.jpg)
+![Carte de l'application web, en direct (capture du squelette de bout en bout, avec un seul camion)](../images/carte-web.jpg)
 
 > MapLibre décode les tuiles vectorielles et le GeoJSON dans un *web worker* (`maplibre-gl-worker.mjs`), copié comme asset par `angular.json` et déclaré avec `setWorkerUrl`. Sans lui, la carte n'affiche que le relief, sans routes ni camions.
 

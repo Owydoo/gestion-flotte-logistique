@@ -5,27 +5,11 @@ For now a route is a straight line between two cities. Precomputed road routes
 `Route` and `RouteCalculator` protocols, without changing the driving logic.
 """
 
-import math
 from dataclasses import dataclass
 from typing import Protocol
 
-EARTH_RADIUS_KM = 6371.0088
-
-
-@dataclass(frozen=True)
-class GeoPoint:
-    latitude: float
-    longitude: float
-
-
-@dataclass(frozen=True)
-class City:
-    name: str
-    location: GeoPoint
-
-
-LYON = City("Lyon", GeoPoint(45.7578, 4.8320))  # Place Bellecour
-GRENOBLE = City("Grenoble", GeoPoint(45.1885, 5.7245))  # Place Grenette
+from simulator.cities import City
+from simulator.geo import GeoPoint, distance_km
 
 
 class Route(Protocol):
@@ -43,18 +27,9 @@ class RouteCalculator(Protocol):
     def route(self, origin: City, destination: City) -> Route: ...
 
 
-def distance_km(a: GeoPoint, b: GeoPoint) -> float:
-    """Great-circle distance (haversine formula)."""
-    lat1, lat2 = math.radians(a.latitude), math.radians(b.latitude)
-    d_lat = lat2 - lat1
-    d_lon = math.radians(b.longitude - a.longitude)
-    h = math.sin(d_lat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(d_lon / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(h))
-
-
 @dataclass(frozen=True)
 class StraightLineRoute:
-    """Straight segment; points are interpolated linearly, which is accurate enough over ~100 km."""
+    """Straight segment; points are interpolated linearly, which is accurate enough over a few hundred km."""
 
     start: GeoPoint
     end: GeoPoint
@@ -75,20 +50,3 @@ class StraightLineRoute:
 class StraightLineRouteCalculator:
     def route(self, origin: City, destination: City) -> Route:
         return StraightLineRoute(origin.location, destination.location)
-
-
-@dataclass(frozen=True)
-class RoundTrip:
-    """A truck driving back and forth along a route, endlessly, at constant speed."""
-
-    route: Route
-    speed_kmh: float
-
-    def position_after(self, elapsed_seconds: float) -> GeoPoint:
-        length = self.route.length_km
-        if length == 0:
-            return self.route.point_at(0.0)
-        driven_km = self.speed_kmh * max(elapsed_seconds, 0.0) / 3600
-        lap_km = driven_km % (2 * length)
-        # First half of the lap: outbound; second half: way back.
-        return self.route.point_at(lap_km if lap_km <= length else 2 * length - lap_km)
